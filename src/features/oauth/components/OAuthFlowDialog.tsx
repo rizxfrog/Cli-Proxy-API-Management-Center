@@ -1,3 +1,4 @@
+import { QRCodeSVG } from 'qrcode.react';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
@@ -163,27 +164,41 @@ function FlowBody(props: OAuthFlowDialogProps & { view: Exclude<FlowView, 'succe
       )}
       {state.cancelError && (
         <div className={styles.alert} role="alert">
-          {t('auth_login.devin_oauth_cancel_error')} {state.cancelError}
+          {text('oauth_cancel_error')} {state.cancelError}
         </div>
       )}
-      <ol className={styles.steps}>
-        <OpenStep {...props} />
-        {state.userCode && (
-          <Step title={t('auth_login.step_enter_device_code')}>
-            <div className={styles.codeRow}>
-              <output className={styles.code} aria-label={t('auth_login.device_code_label')}>
-                {state.userCode}
-              </output>
-              <CopyButton
-                value={state.userCode}
-                label={t('auth_login.device_code_copy')}
-                showLabel
-              />
-            </div>
-          </Step>
-        )}
-        {props.supportsCallback && <CallbackStep {...props} />}
-      </ol>
+      {providerId === 'xiaohuanxiong' ? (
+        state.url && (
+          <QRCodeSVG
+            className={styles.scanCode}
+            value={state.url}
+            size={224}
+            marginSize={4}
+            level="M"
+            role="img"
+            aria-label={text('qr_method')}
+          />
+        )
+      ) : (
+        <ol className={styles.steps}>
+          <OpenStep {...props} />
+          {state.userCode && (
+            <Step title={t('auth_login.step_enter_device_code')}>
+              <div className={styles.codeRow}>
+                <output className={styles.code} aria-label={t('auth_login.device_code_label')}>
+                  {state.userCode}
+                </output>
+                <CopyButton
+                  value={state.userCode}
+                  label={t('auth_login.device_code_copy')}
+                  showLabel
+                />
+              </div>
+            </Step>
+          )}
+          {props.supportsCallback && <CallbackStep {...props} />}
+        </ol>
+      )}
       {props.airjelly && <AirJellyForm airjelly={props.airjelly} />}
     </div>
   );
@@ -505,7 +520,13 @@ function FlowStatusBar({ providerId, state, text, sms, onStart, onCancel }: OAut
   const failed = state.status === 'error';
   const generating = !failed && !state.url && !sms;
   // Devin 会话在服务端可能仍挂着：必须先取消才能重开
-  const canCancel = isDevin && Boolean(state.state);
+  const canCancel = (isDevin || providerId === 'xiaohuanxiong') && Boolean(state.state);
+  const waitingLabel =
+    state.qrStatus === 'logging'
+      ? 'qr_scanned'
+      : state.qrStatus === 'refreshed'
+        ? 'qr_refreshed'
+        : 'oauth_status_waiting';
 
   return (
     <div className={styles.statusBar} data-tone={failed ? 'error' : 'waiting'}>
@@ -520,7 +541,7 @@ function FlowStatusBar({ providerId, state, text, sms, onStart, onCancel }: OAut
             ? t('auth_login.generating_link')
             : failed
               ? `${text('oauth_status_error')} ${state.error || ''}`
-              : text('oauth_status_waiting')}
+              : text(waitingLabel)}
         </span>
       </p>
       {canCancel ? (
@@ -533,7 +554,7 @@ function FlowStatusBar({ providerId, state, text, sms, onStart, onCancel }: OAut
           {state.cancelling && (
             <IconLoader2 size={13} className={styles.spinning} aria-hidden="true" />
           )}
-          {t('auth_login.devin_oauth_cancel')}
+          {text('oauth_cancel')}
         </button>
       ) : failed ? (
         <button type="button" className={styles.ghost} onClick={onStart}>

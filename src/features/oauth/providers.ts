@@ -32,7 +32,7 @@ export type ThemedIcon = string | { light: string; dark: string };
 
 /** 设备码流程会返回 user_code；浏览器流程依赖回调（本地自动 / 远程手动粘贴）。
  * `sms` 是 Loomy 专属：无 URL 流程，手机号 + 短信验证码两步登录。 */
-export type OAuthFlowKind = 'device' | 'browser' | 'sms';
+export type OAuthFlowKind = 'device' | 'browser' | 'sms' | 'qrcode';
 
 export interface BuiltInOAuthProviderCard {
   kind: 'builtin';
@@ -209,7 +209,7 @@ export const OAUTH_PROVIDERS: BuiltInOAuthProviderCard[] = [
     label: 'Xiaohuanxiong',
     titleKey: 'auth_login.xiaohuanxiong_oauth_title',
     icon: iconXiaohuanxiong,
-    flow: 'browser',
+    flow: 'qrcode',
   },
   {
     kind: 'builtin',
@@ -263,9 +263,6 @@ export const CALLBACK_SUPPORTED = new Set<string>([
   'xai',
   'trae',
   'devin',
-  // Xiaohuanxiong redirects to an office-raccoon:// deep link that the browser
-  // cannot hand to the proxy, so the user pastes the final callback URL.
-  'xiaohuanxiong',
   // CodeArts redirects to a 127.0.0.1 loopback URL owned by the desktop client,
   // so the proxy never receives the code; the user pastes the callback URL.
   'codearts',

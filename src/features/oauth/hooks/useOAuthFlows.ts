@@ -16,6 +16,7 @@ import {
 export interface ProviderFlowState {
   url?: string;
   userCode?: string;
+  qrStatus?: 'pending' | 'logging' | 'refreshed';
   state?: string;
   status?: 'waiting' | 'success' | 'error';
   error?: string;
@@ -69,7 +70,6 @@ const getAuthKey = (provider: string, suffix: string) =>
 export const DEDICATED_CALLBACK_COPY: ReadonlySet<string> = new Set([
   'xai',
   'devin',
-  'xiaohuanxiong',
   // FloatBoat lands on an aoe:// deep link the proxy cannot receive.
   'floatboat',
   // LobsterAI lands on a loopback callback the remote browser cannot hand to
@@ -93,8 +93,6 @@ const DEDICATED_CALLBACK_ENDPOINTS: Record<
   string,
   (state: string, redirectUrl: string, signal?: AbortSignal) => Promise<unknown>
 > = {
-  xiaohuanxiong: (state, redirectUrl, signal) =>
-    oauthApi.submitXiaohuanxiongCallback(state, redirectUrl, signal),
   codearts: (state, redirectUrl, signal) =>
     oauthApi.submitCodeArtsCallback(state, redirectUrl, signal),
   cline: (state, redirectUrl, signal) => oauthApi.submitClineCallback(state, redirectUrl, signal),
@@ -229,8 +227,15 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
         if (res.status === 'ok') {
           completeProviderAuth(provider);
           notify(provider, providerText(provider, 'oauth_status_success'), 'success');
+        } else if (
+          provider === 'xiaohuanxiong' &&
+          res.status === 'wait' &&
+          res.qr_status &&
+          res.url
+        ) {
+          updateProviderState(provider, { url: res.url, qrStatus: res.qr_status });
         } else if (res.status === 'error') {
-          if (provider === 'devin') {
+          if (provider === 'devin' || provider === 'xiaohuanxiong') {
             // Expired, denied and cancelled states cannot accept another callback.
             attempt.invalidate();
             updateProviderState(provider, {
@@ -265,7 +270,12 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
 
   const cancelAuth = async (provider: string) => {
     const state = states[provider]?.state;
-    if (provider !== 'devin' || !state || states[provider]?.cancelling) return;
+    if (
+      (provider !== 'devin' && provider !== 'xiaohuanxiong') ||
+      !state ||
+      states[provider]?.cancelling
+    )
+      return;
     // Replace the attempt before DELETE so late polls/callback submissions cannot
     // overwrite the cancellation result or a subsequent login.
     const attempt = attempts.current.begin(provider);
@@ -283,7 +293,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       if (!attempt.isCurrent()) return;
       if (result.cancelled) {
         resetProviderAttempt(provider);
-        notify(provider, t('auth_login.devin_oauth_cancelled'), 'success');
+        notify(provider, providerText(provider, 'oauth_cancelled'), 'success');
         return;
       }
       // A completed or expired session returns cancelled=false. Read its real
@@ -292,7 +302,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       if (!attempt.isCurrent()) return;
       const message = getErrorMessage(err);
       updateProviderState(provider, { cancelError: message });
-      notify(provider, `${t('auth_login.devin_oauth_cancel_error')} ${message}`, 'error');
+      notify(provider, `${providerText(provider, 'oauth_cancel_error')} ${message}`, 'error');
     }
     updateProviderState(provider, {
       cancelling: false,
@@ -346,6 +356,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     updateProviderState(provider, {
       url: undefined,
       userCode: undefined,
+      qrStatus: undefined,
       state: undefined,
       status: 'waiting',
       polling: true,
@@ -361,6 +372,9 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     try {
       const res = await oauthApi.startAuth(provider, attempt.signal);
       if (!attempt.isCurrent()) return;
+      if (provider === 'xiaohuanxiong' && (res.flow !== 'qrcode' || !res.url)) {
+        throw new Error(providerText(provider, 'qr_unsupported'));
+      }
       if (!res.state) {
         const message = t('auth_login.missing_state');
         updateProviderState(provider, {
@@ -420,9 +434,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       rejectInput(
         provider === 'xai'
           ? 'auth_login.xai_callback_required'
-          : provider === 'xiaohuanxiong'
-            ? 'auth_login.xiaohuanxiong_callback_required'
-            : 'auth_login.oauth_callback_required'
+          : 'auth_login.oauth_callback_required'
       );
       return;
     }

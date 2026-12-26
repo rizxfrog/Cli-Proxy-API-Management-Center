@@ -7,19 +7,19 @@ const repoRoot = join(import.meta.dir, '..');
 const read = (relativePath: string) => readFileSync(join(repoRoot, relativePath), 'utf8');
 
 describe('Xiaohuanxiong OAuth contract', () => {
-  test('translates every Xiaohuanxiong label in all four locales', () => {
-    const locales = ['en', 'zh-CN', 'zh-TW', 'ru'];
+  test('translates every Xiaohuanxiong label in all seven locales', () => {
+    const locales = ['en', 'zh-CN', 'zh-TW', 'ru', 'tr', 'vi', 'ko'];
     const required = [
       'xiaohuanxiong_oauth_title',
       'xiaohuanxiong_oauth_button',
       'xiaohuanxiong_oauth_hint',
-      'xiaohuanxiong_oauth_url_label',
-      'xiaohuanxiong_callback_label',
-      'xiaohuanxiong_callback_hint',
-      'xiaohuanxiong_callback_placeholder',
-      'xiaohuanxiong_callback_required',
-      'xiaohuanxiong_copy_link',
-      'xiaohuanxiong_open_link',
+      'xiaohuanxiong_qr_method',
+      'xiaohuanxiong_qr_scanned',
+      'xiaohuanxiong_qr_refreshed',
+      'xiaohuanxiong_oauth_cancel',
+      'xiaohuanxiong_oauth_cancelled',
+      'xiaohuanxiong_oauth_cancel_error',
+      'xiaohuanxiong_qr_unsupported',
       'xiaohuanxiong_oauth_status_waiting',
       'xiaohuanxiong_oauth_status_success',
       'xiaohuanxiong_oauth_status_error',

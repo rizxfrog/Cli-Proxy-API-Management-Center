@@ -82,6 +82,7 @@ export function OAuthPage() {
 
   const captionOf = (card: OAuthProviderCard) => {
     if (card.kind === 'plugin') return t('auth_login.method_plugin');
+    if (card.flow === 'qrcode') return t('auth_login.xiaohuanxiong_qr_method');
     const method = t(
       card.flow === 'device'
         ? 'auth_login.method_device'

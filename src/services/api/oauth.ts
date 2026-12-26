@@ -33,6 +33,13 @@ export type BuiltInOAuthProvider =
   | 'loomy'
   | 'airjelly';
 
+export interface OAuthStatusResponse {
+  status: 'ok' | 'wait' | 'error';
+  error?: string;
+  qr_status?: 'pending' | 'logging' | 'refreshed';
+  url?: string;
+}
+
 export interface OAuthStartResponse {
   url: string;
   state?: string;
@@ -87,7 +94,7 @@ export const oauthApi = {
   },
 
   getAuthStatus: (state: string, signal?: AbortSignal) =>
-    apiClient.get<{ status: 'ok' | 'wait' | 'error'; error?: string }>(`/oauth/status`, {
+    apiClient.get<OAuthStatusResponse>(`/oauth/status`, {
       params: { state },
       ...(signal ? { signal } : {}),
     }),
@@ -106,20 +113,6 @@ export const oauthApi = {
       signal ? { signal } : undefined
     );
   },
-
-  /**
-   * Xiaohuanxiong redirects to an office-raccoon:// deep link that carries only
-   * a one-time code and no state, so the shared /oauth-callback contract (which
-   * requires state) cannot be used. The dedicated endpoint re-associates the
-   * callback with the pending session server-side and accepts the full deep
-   * link, an https callback, or a bare authorization code.
-   */
-  submitXiaohuanxiongCallback: (state: string, redirectUrl: string, signal?: AbortSignal) =>
-    apiClient.post<OAuthCallbackResponse>(
-      '/xiaohuanxiong-auth-callback',
-      { state, redirect_url: redirectUrl },
-      signal ? { signal } : undefined
-    ),
 
   /**
    * TRAE has no device-code endpoint and forces a 127.0.0.1 loopback callback,
