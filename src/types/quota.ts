@@ -634,8 +634,12 @@ export interface TraeQuotaState {
   errorStatus?: number;
 }
 
-/** One CodeArts usage meter (aggregate balance, daily, or monthly window). */
+/** A credit meter, a token plan or a gateway pool. Batch expiry never resets a pool. */
 export interface CodeArtsQuotaRow {
+  periodHours?: number | null;
+  expiringAmount?: number;
+  lapseAtMs?: number;
+  expiresAmount?: number;
   id: string;
   label?: string;
   used: number;
@@ -661,7 +665,7 @@ export interface CodeArtsQuotaState {
 // signature-gated.
 
 /** One Qoder CN usage meter. An account has several: the plan allowance
- * (套餐内 Credits) and one row per resource pack (资源包). */
+ * and one row per resource pack. */
 export type QoderCNQuotaRowKind = 'plan' | 'addon' | 'org' | 'pack';
 
 export interface QoderCNQuotaRow {
@@ -756,7 +760,7 @@ export interface XiaohuanxiongQuotaState {
   errorStatus?: number;
 }
 
-// Loomy (讯飞 Loomy) quota: the account's two points pools.
+// Loomy quota: the account's two points pools.
 //
 // Loomy keeps a permanent pool and a daily allowance that does not refill after
 // consumption. `dailyQuota`/`dailyConsumed` are optional because the read-only
@@ -791,7 +795,7 @@ export interface AirJellyQuotaState {
   errorStatus?: number;
 }
 
-// Dumate (百度搭子) quota: the points wallet from the Baidu Cloud console.
+// Dumate quota: the points wallet from the Baidu Cloud console.
 //
 // The wallet is measured in points, not tokens, and is authorized by the console
 // cookie carried in the credential. Only two bucket families are summed: the plan

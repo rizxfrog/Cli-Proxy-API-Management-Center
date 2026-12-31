@@ -3025,9 +3025,16 @@
     "quota_error": "CodeArts 额度查询出错",
     "no_package": "已连接，但未找到额度套餐。",
     "plan_label": "计费",
-    "plan_credits": "积分计费",
     "total_credits": "总积分",
-    "daily_tokens": "每日 token",
+    "basic": "基础积分包",
+    "bonus": "赠送积分包",
+    "ondemand": "按需积分包",
+    "plan_tokens": "套餐 Token",
+    "pool_tokens": "免费 Token 总额",
+    "daily_tokens": "每日免费 Token",
+    "expiring": "{{amount}} 积分即将过期",
+    "expires_at": "{{amount}} 积分于 {{time}} 过期",
+    "resets": "重置",
     "monthly_tokens": "每月 token"
   },
   "qodercn_quota": {

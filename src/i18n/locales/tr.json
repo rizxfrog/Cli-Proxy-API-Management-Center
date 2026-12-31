@@ -3134,9 +3134,16 @@
     "quota_error": "CodeArts Kota Sorgusu Hatası",
     "no_package": "Bağlı, Ancak Kota Paketi Bulunamadı.",
     "plan_label": "Faturalandırma",
-    "plan_credits": "Kredi Faturalandırması",
     "total_credits": "Toplam Kredi",
-    "daily_tokens": "Günlük Belirteç",
+    "basic": "Temel krediler",
+    "bonus": "Bonus krediler",
+    "ondemand": "İsteğe bağlı krediler",
+    "plan_tokens": "Plan tokenları",
+    "pool_tokens": "Ücretsiz token havuzu",
+    "daily_tokens": "Günlük ücretsiz token",
+    "expiring": "{{amount}} kredinin süresi yakında dolacak",
+    "expires_at": "{{amount}} kredinin bitişi: {{time}}",
+    "resets": "Sıfırlama",
     "monthly_tokens": "Aylık Belirteç"
   },
   "qodercn_quota": {

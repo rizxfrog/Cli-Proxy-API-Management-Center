@@ -3027,9 +3027,16 @@
     "quota_error": "CodeArts quota query error",
     "no_package": "Connected, but no quota package found.",
     "plan_label": "Billing",
-    "plan_credits": "Credits billing",
     "total_credits": "Total credits",
-    "daily_tokens": "Daily tokens",
+    "basic": "Basic credits",
+    "bonus": "Bonus credits",
+    "ondemand": "On-demand credits",
+    "plan_tokens": "Plan tokens",
+    "pool_tokens": "Free token pool",
+    "daily_tokens": "Daily free tokens",
+    "expiring": "{{amount}} credits expiring soon",
+    "expires_at": "{{amount}} credits expire {{time}}",
+    "resets": "Resets",
     "monthly_tokens": "Monthly tokens"
   },
   "qodercn_quota": {

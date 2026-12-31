@@ -3021,9 +3021,16 @@
     "quota_error": "Ошибка запроса квоты CodeArts",
     "no_package": "Подключено, но пакет квоты не найден.",
     "plan_label": "Тарификация",
-    "plan_credits": "Оплата кредитами",
     "total_credits": "Всего кредитов",
-    "daily_tokens": "Токены в день",
+    "basic": "Базовые кредиты",
+    "bonus": "Бонусные кредиты",
+    "ondemand": "Кредиты по запросу",
+    "plan_tokens": "Токены тарифа",
+    "pool_tokens": "Бесплатные токены",
+    "daily_tokens": "Бесплатные токены в день",
+    "expiring": "Скоро сгорит: {{amount}}",
+    "expires_at": "Сгорит {{amount}} · {{time}}",
+    "resets": "Сброс",
     "monthly_tokens": "Токены в месяц"
   },
   "qodercn_quota": {

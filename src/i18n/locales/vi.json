@@ -3033,9 +3033,16 @@
     "quota_error": "Lỗi truy vấn quota CodeArts",
     "no_package": "Đã kết nối, nhưng không tìm thấy gói quota nào.",
     "plan_label": "Thanh toán",
-    "plan_credits": "Thanh toán theo tín dụng",
     "total_credits": "Tổng tín dụng",
-    "daily_tokens": "Token hàng ngày",
+    "basic": "Điểm cơ bản",
+    "bonus": "Điểm thưởng",
+    "ondemand": "Điểm theo nhu cầu",
+    "plan_tokens": "Token theo gói",
+    "pool_tokens": "Tổng token miễn phí",
+    "daily_tokens": "Token miễn phí mỗi ngày",
+    "expiring": "{{amount}} điểm sắp hết hạn",
+    "expires_at": "{{amount}} điểm hết hạn vào {{time}}",
+    "resets": "Đặt lại",
     "monthly_tokens": "Token hàng tháng"
   },
   "qodercn_quota": {

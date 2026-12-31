@@ -5,6 +5,8 @@ import { parseCodeArtsQuotaPayload } from '@/services/api/codeArtsQuota';
 import { QUOTA_ADAPTERS } from '@/features/quota/providers';
 import { resolveQuotaProviderType } from '@/features/quota/logic';
 import { QUOTA_TAB_ORDER } from '@/features/quota/constants';
+import { buildTimelineLane } from '@/features/quota/quotaTimelineModel';
+import { collectQuotaRowInstants } from '@/features/quota/resetSchedule';
 import { getAuthFileIcon, getTypeLabel } from '@/features/authFiles/constants';
 import en from '@/i18n/locales/en.json';
 import zhCN from '@/i18n/locales/zh-CN.json';
@@ -55,6 +57,76 @@ describe('parseCodeArtsQuotaPayload', () => {
 });
 
 describe('buildCodeArtsQuotaRows', () => {
+  test('does not present legacy credit-plan chat statistics as a daily allowance', () => {
+    for (const daily_tokens_used of [70611027, 46037827]) {
+      const rows = buildCodeArtsQuotaRows(
+        {
+          credits_known: true,
+          total_quota: 50,
+          total_balance: 18,
+          used_amount: 90,
+          daily_tokens_used,
+          daily_token_limit: 1,
+        },
+        t
+      );
+      expect(rows).toMatchObject([{ id: 'total', used: 32, total: 50 }]);
+      expect(rows).toHaveLength(1);
+    }
+  });
+
+  test('distinguishes credit expiry from resets and projects the real daily window', () => {
+    const reset = Date.parse('2027-01-01T00:00:00+08:00');
+    const parsed = parseCodeArtsQuotaPayload({
+      credits_known: true,
+      total_quota: 50,
+      total_balance: '18.25',
+      credit_reset_at: reset + 86400000,
+      packages: [
+        { kind: 'basic', total: 20, used: 10 },
+        { kind: 'bonus', total: 30, used: 21.75, expires_at: reset - 10, expires_amount: 8.25 },
+        { kind: 'ondemand', total: 10, used: 0, expiring_amount: 5 },
+      ],
+      daily_token_limit: 1000,
+      daily_tokens_used: 1400,
+      daily_reset_at: reset,
+    });
+    const rows = buildCodeArtsQuotaRows(parsed!, t);
+    expect(rows.map((row) => row.id)).toEqual(['basic', 'bonus', 'ondemand', 'total', 'daily']);
+    expect(rows[1]).toMatchObject({ lapseAtMs: reset - 10, expiresAmount: 8.25, resetAtMs: null });
+    expect(rows[2].expiringAmount).toBe(5);
+    expect(rows[3]).toMatchObject({ used: 31.75, resetAtMs: reset + 86400000 });
+    expect(rows[4]).toMatchObject({ used: 1000, total: 1000, resetAtMs: reset });
+    const quota = { status: 'success', rows };
+    expect(collectQuotaRowInstants('codearts', quota).map((item) => item.rowId)).toEqual([
+      'basic',
+      'total',
+      'daily',
+    ]);
+    expect(
+      buildTimelineLane({ name: 'a', displayName: 'a', provider: 'codearts', quota })
+    ).toMatchObject({ anchorMs: reset, periodHours: 24, remaining: 0 });
+  });
+
+  test('shows token-only plans for the subscription period without inventing credits', () => {
+    const start = Date.parse('2026-11-01T00:00:00+08:00');
+    const end = start + 30 * 86400000;
+    const parsed = parseCodeArtsQuotaPayload({
+      period_start: start,
+      period_end: end,
+      packages: [{ kind: 'tokens', total: '5000000', used: 250000 }],
+    });
+    expect(buildCodeArtsQuotaRows(parsed!, t)).toEqual([
+      {
+        id: 'tokens-0',
+        label: 'Plan tokens',
+        used: 250000,
+        total: 5000000,
+        resetAtMs: end,
+        periodHours: 720,
+      },
+    ]);
+  });
   test('emits aggregate and daily rows, skipping the unlimited monthly window', () => {
     const rows = buildCodeArtsQuotaRows(payload() as never, t);
     const ids = rows.map((row) => row.id);
@@ -95,7 +167,11 @@ describe('CodeArts quota wiring', () => {
   });
 
   test('does not classify a disabled codearts file', () => {
-    const file = { name: 'codearts-x.json', type: 'codearts', disabled: true } as unknown as AuthFileItem;
+    const file = {
+      name: 'codearts-x.json',
+      type: 'codearts',
+      disabled: true,
+    } as unknown as AuthFileItem;
     expect(resolveQuotaProviderType(file)).toBeNull();
   });
 
@@ -113,7 +189,14 @@ describe('CodeArts quota wiring', () => {
       'invalid_credential',
       'no_package',
       'plan_label',
-      'plan_credits',
+      'basic',
+      'bonus',
+      'ondemand',
+      'plan_tokens',
+      'pool_tokens',
+      'expiring',
+      'expires_at',
+      'resets',
       'total_credits',
       'daily_tokens',
       'monthly_tokens',

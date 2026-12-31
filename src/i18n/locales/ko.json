@@ -3027,9 +3027,16 @@
     "quota_error": "CodeArts 할당량 조회 오류",
     "no_package": "연결되었지만 할당량 패키지를 찾을 수 없습니다.",
     "plan_label": "과금 방식",
-    "plan_credits": "크레딧 과금",
     "total_credits": "총 크레딧",
-    "daily_tokens": "일일 토큰",
+    "basic": "기본 크레딧",
+    "bonus": "보너스 크레딧",
+    "ondemand": "온디맨드 크레딧",
+    "plan_tokens": "요금제 토큰",
+    "pool_tokens": "무료 토큰 합계",
+    "daily_tokens": "일일 무료 토큰",
+    "expiring": "{{amount}} 크레딧 만료 예정",
+    "expires_at": "{{amount}} 크레딧 만료: {{time}}",
+    "resets": "초기화",
     "monthly_tokens": "월간 토큰"
   },
   "qodercn_quota": {

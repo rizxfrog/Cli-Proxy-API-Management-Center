@@ -3,8 +3,7 @@
  * React-free / SCSS-free -- consumed directly by tests.
  *
  * The balance comes from the proxy's dedicated /codearts-quota endpoint, which
- * signs the upstream Huawei Cloud call. The payload exposes an aggregate
- * balance plus daily/monthly windows, each rendered as a usage meter.
+ * signs the ledger, credit batch and free token pool requests.
  */
 
 import type { TFunction } from 'i18next';
@@ -27,37 +26,75 @@ const statusOf = (error: unknown): number | undefined => {
   return undefined;
 };
 
-/** Build the usage meters from the balance payload, skipping empty windows. */
-export function buildCodeArtsQuotaRows(payload: CodeArtsQuotaPayload, t: TFunction): CodeArtsQuotaRow[] {
+/** Credit packages break down the aggregate; only the gateway reports daily tokens. */
+export function buildCodeArtsQuotaRows(
+  payload: CodeArtsQuotaPayload,
+  t: TFunction
+): CodeArtsQuotaRow[] {
   const rows: CodeArtsQuotaRow[] = [];
-  const creditsKnown = payload.credits_known === true;
-
-  // A package with no credits granted (or all of them spent) reports zero. That
-  // is a real answer from the ledger, so it still needs a row: without one the
-  // page would say "no quota package found" and hide the actual state.
-  if (creditsKnown || (typeof payload.total_quota === 'number' && payload.total_quota > 0)) {
-    const total = payload.total_quota ?? 0;
-    const used = payload.used_amount ?? Math.max(0, total - (payload.total_balance ?? 0));
+  const end = payload.period_end || null;
+  const start = payload.period_start;
+  const periodHours = end && start && end > start ? (end - start) / 3600000 : null;
+  const creditReset = payload.credit_reset_at || end;
+  const packages = payload.packages ?? [];
+  for (const pkg of packages) {
+    if (pkg.kind === 'tokens') continue;
     rows.push({
-      id: 'total',
-      label: t('codearts_quota.total_credits'),
-      used,
-      total,
-      resetAtMs: payload.expire_time && payload.expire_time > 0 ? payload.expire_time : null,
+      id: pkg.kind,
+      label: t(`codearts_quota.${pkg.kind}`),
+      used: pkg.used,
+      total: pkg.total,
+      resetAtMs: pkg.kind === 'basic' ? creditReset : null,
+      expiringAmount: pkg.expiring_amount,
+      lapseAtMs: pkg.expires_at,
+      expiresAmount: pkg.expires_amount,
     });
   }
 
-  if (typeof payload.daily_token_limit === 'number' && payload.daily_token_limit > 0) {
+  const total = payload.total_quota ?? 0;
+  if (payload.credits_known || total > 0) {
+    const used =
+      payload.total_balance !== undefined
+        ? Math.max(0, total - payload.total_balance)
+        : (payload.used_amount ?? 0);
+    rows.push({
+      id: 'total',
+      label: t(
+        payload.credits_known ? 'codearts_quota.total_credits' : 'codearts_quota.pool_tokens'
+      ),
+      used,
+      total,
+      expiringAmount: payload.expiring_amount,
+      resetAtMs: payload.credits_known ? creditReset : payload.expire_time || null,
+    });
+  }
+
+  let tokenIndex = 0;
+  for (const pkg of packages) {
+    if (pkg.kind !== 'tokens') continue;
+    rows.push({
+      id: `tokens-${tokenIndex++}`,
+      label: t('codearts_quota.plan_tokens'),
+      used: pkg.used,
+      total: pkg.total,
+      resetAtMs: end,
+      periodHours,
+    });
+  }
+
+  // Older servers mislabelled package statistics as a daily pool on ledger reads.
+  const daily = payload.daily_token_limit ?? 0;
+  if (daily > 0 && (!payload.credits_known || payload.daily_reset_at)) {
     rows.push({
       id: 'daily',
       label: t('codearts_quota.daily_tokens'),
-      used: payload.daily_tokens_used ?? 0,
-      total: payload.daily_token_limit,
-      resetAtMs: null,
+      used: Math.max(0, Math.min(daily, payload.daily_tokens_used ?? 0)),
+      total: daily,
+      resetAtMs: payload.daily_reset_at || null,
+      periodHours: 24,
     });
   }
-
-  if (typeof payload.monthly_token_limit === 'number' && payload.monthly_token_limit > 0) {
+  if (payload.monthly_token_limit && payload.monthly_token_limit > 0) {
     rows.push({
       id: 'monthly',
       label: t('codearts_quota.monthly_tokens'),
@@ -66,7 +103,6 @@ export function buildCodeArtsQuotaRows(payload: CodeArtsQuotaPayload, t: TFuncti
       resetAtMs: null,
     });
   }
-
   return rows;
 }
 
@@ -87,7 +123,8 @@ const fetchCodeArtsQuota = async (file: AuthFileItem, t: TFunction): Promise<Cod
       err.status = status;
       throw err;
     }
-    const message = error instanceof Error && error.message ? error.message : t('codearts_quota.quota_error');
+    const message =
+      error instanceof Error && error.message ? error.message : t('codearts_quota.quota_error');
     const err = new Error(message) as Error & { status?: number };
     err.status = status;
     throw err;
@@ -98,9 +135,7 @@ const fetchCodeArtsQuota = async (file: AuthFileItem, t: TFunction): Promise<Cod
     throw new Error(t('codearts_quota.no_package'));
   }
 
-  // The ledger reports which subscription the credits belong to; showing it is
-  // more useful than a generic label, and it explains an all-zero balance.
-  const plan = payload.package ?? (payload.credits_known ? null : t('codearts_quota.plan_credits'));
+  const plan = payload.package ?? payload.spec_code ?? null;
   return { plan, rows };
 };
 

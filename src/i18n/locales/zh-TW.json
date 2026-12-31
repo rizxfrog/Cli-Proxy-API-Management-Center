@@ -3053,9 +3053,16 @@
     "quota_error": "CodeArts 額度查詢出錯",
     "no_package": "已連線，但未找到額度套餐。",
     "plan_label": "計費",
-    "plan_credits": "積分計費",
     "total_credits": "總積分",
-    "daily_tokens": "每日 token",
+    "basic": "基礎積分包",
+    "bonus": "贈送積分包",
+    "ondemand": "隨需積分包",
+    "plan_tokens": "方案 Token",
+    "pool_tokens": "免費 Token 總額",
+    "daily_tokens": "每日免費 Token",
+    "expiring": "{{amount}} 積分即將到期",
+    "expires_at": "{{amount}} 積分於 {{time}} 到期",
+    "resets": "重設",
     "monthly_tokens": "每月 token"
   },
   "qodercn_quota": {
