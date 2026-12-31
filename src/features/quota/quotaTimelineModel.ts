@@ -661,7 +661,7 @@ export function buildTimelineLane(input: TimelineLaneInput): TimelineLane {
     };
   }
 
-  if (provider === 'codebuddy') {
+  if (provider === 'codebuddy-cn' || provider === 'codebuddy-ai') {
     const rows = ((quota as { rows?: CodeBuddyRowLike[] }).rows ?? []).filter(
       (row) => typeof row.resetAtMs === 'number'
     );

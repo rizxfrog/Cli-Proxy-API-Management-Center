@@ -85,7 +85,7 @@ const rowInstant = (row: WindowLike): number | null => {
   return null;
 };
 
-const collectRows = (rows: readonly WindowLike[], fallbackPrefix: string): QuotaRowInstant[] =>
+export const collectRows = (rows: readonly WindowLike[], fallbackPrefix: string): QuotaRowInstant[] =>
   rows
     .map((row, index): QuotaRowInstant | null => {
       const atMs = rowInstant(row);
@@ -157,7 +157,14 @@ export function collectQuotaRowInstants(
     return collectRows(buckets, 'bucket');
   }
 
-  if (provider === 'kimi' || provider === 'codebuddy' || provider === 'trae' || provider === 'codearts' || provider === 'qodercn') {
+  if (
+    provider === 'kimi' ||
+    provider === 'codebuddy-cn' ||
+    provider === 'codebuddy-ai' ||
+    provider === 'trae' ||
+    provider === 'codearts' ||
+    provider === 'qodercn'
+  ) {
     return collectRows((quota as { rows?: WindowLike[] }).rows ?? [], 'row');
   }
 

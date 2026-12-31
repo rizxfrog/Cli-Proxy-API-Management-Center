@@ -2845,16 +2845,16 @@
     }
   },
   "codebuddy_quota": {
-    "title": "CodeBuddy CN Quota",
-    "empty_title": "No CodeBuddy CN credentials",
-    "empty_desc": "Upload a CodeBuddy CN auth file to view quota.",
+    "title": "CodeBuddy Quota",
+    "empty_title": "No {{provider}} credentials",
+    "empty_desc": "Upload a {{provider}} auth file to view quota.",
     "idle": "Click to load quota",
     "loading": "Loading quota...",
     "load_failed": "Failed to load quota: {{message}}",
     "missing_auth_index": "Auth file missing auth_index",
     "empty_data": "No quota data",
-    "invalid_credential": "CodeBuddy CN credential invalid or expired",
-    "quota_error": "CodeBuddy CN quota error",
+    "invalid_credential": "{{provider}} credential invalid or expired",
+    "quota_error": "{{provider}} quota error",
     "no_package": "Connected. No credit package found.",
     "plan_label": "Plan",
     "bonus_pack": "Bonus Pack {{index}}"

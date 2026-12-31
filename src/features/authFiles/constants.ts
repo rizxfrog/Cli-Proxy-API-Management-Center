@@ -23,6 +23,7 @@ import iconAirJelly from '@/assets/icons/airjelly.svg';
 import iconCline from '@/assets/icons/cline.png';
 import iconMinimax from '@/assets/icons/minimax.svg';
 import iconDumate from '@/assets/icons/dumate.png';
+import { QUOTA_TAB_ORDER } from '@/features/quota/constants';
 import type { AuthFileItem, ResolvedTheme, ThemeColors } from '@/types';
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
 import { parseTimestamp } from '@/utils/timestamp';
@@ -37,53 +38,11 @@ export type AuthFileModelItem = {
 };
 export type AuthFileIconAsset = string | { light: string; dark: string };
 
-// NOTE: this union duplicates the canonical QuotaProviderType in
-// @/features/quota/providers/types. It is kept local for historical reasons;
-// new providers must be added to BOTH.
-export type QuotaProviderType =
-  | 'antigravity'
-  | 'claude'
-  | 'codearts'
-  | 'codebuddy'
-  | 'codex'
-  | 'devin'
-  | 'floatboat'
-  | 'kimi'
-  | 'lobsterai-server'
-  | 'loomy'
-  | 'xiaohuanxiong'
-  | 'meta'
-  | 'minimax'
-  | 'plugin'
-  | 'qodercn'
-  | 'trae'
-  | 'xai'
-  | 'airjelly'
-  | 'dumate';
+export type { QuotaProviderType } from '@/features/quota/providers/types';
 export type AuthFileQuotaFilter = string | null;
 export type OAuthConfigLoadError = 'loading' | 'unsupported' | 'load' | null;
 
-export const QUOTA_PROVIDER_TYPES = new Set<QuotaProviderType>([
-  'meta',
-  'antigravity',
-  'claude',
-  'codearts',
-  'codebuddy',
-  'codex',
-  'devin',
-  'floatboat',
-  'kimi',
-  'lobsterai-server',
-  'loomy',
-  'minimax',
-  'plugin',
-  'qodercn',
-  'trae',
-  'xai',
-  'xiaohuanxiong',
-  'airjelly',
-  'dumate',
-]);
+export const QUOTA_PROVIDER_TYPES = new Set(QUOTA_TAB_ORDER);
 
 export const OAUTH_PROVIDER_PRESETS = [
   'meta',
@@ -125,7 +84,7 @@ export const AUTH_FILE_MANUAL_REFRESH_PROVIDERS = new Set([
   'airjelly',
 ]);
 
-// 标签类型颜色配置：权威版本在 @/utils/quota/constants.ts，此处仅转发
+// Reuse the quota provider colors.
 export { TYPE_COLORS } from '@/utils/quota';
 
 export const AUTH_FILE_ICONS: Record<string, AuthFileIconAsset> = {
@@ -188,7 +147,7 @@ export const getAuthFileStatusMessage = (file: AuthFileItem): string => {
   return String(raw).trim();
 };
 
-/** 这些 status_message 视为健康，不触发告警态。 */
+/** These status messages do not indicate a problem. */
 export const HEALTHY_AUTH_FILE_STATUS_MESSAGES = new Set([
   'ok',
   'healthy',
@@ -197,15 +156,14 @@ export const HEALTHY_AUTH_FILE_STATUS_MESSAGES = new Set([
   'available',
 ]);
 
-/** 是否存在非健康的 status_message（卡片告警态 / 谱条琥珀色共用判定）。 */
+/** Shared warning predicate for cards and activity bars. */
 export const hasAuthFileStatusWarning = (file: AuthFileItem): boolean => {
   const message = getAuthFileStatusMessage(file);
   return Boolean(message) && !HEALTHY_AUTH_FILE_STATUS_MESSAGES.has(message.toLowerCase());
 };
 
 /**
- * 是否为需要用户处理的问题凭证。
- * 主动停用是独立状态，不应进入“问题”筛选或“删除问题凭证”的批量操作。
+ * Manually disabled files are excluded from the Problem filter and bulk deletion.
  */
 export const isProblemAuthFile = (file: AuthFileItem): boolean => {
   const status = typeof file.status === 'string' ? file.status.trim().toLowerCase() : '';
@@ -237,8 +195,7 @@ export const getAuthFileIcon = (type: string, resolvedTheme: ResolvedTheme): str
       : iconEntry.light;
 };
 
-// 与 AI 提供商界面（PROVIDER_LOGOS 的 themeSurface）保持一致：
-// 这些提供商的图标底座颜色随主题切换（浅色主题黑底，深色主题白底）
+// Match the theme-dependent icon backgrounds in PROVIDER_LOGOS.
 export const THEME_SURFACE_ICON_PROVIDERS = new Set(['kimi']);
 
 export const isThemeSurfaceIconProvider = (type: string): boolean =>
@@ -328,7 +285,7 @@ export const formatModified = (item: AuthFileItem): string => {
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 };
 
-// 检查模型是否被 OAuth 排除
+// Check OAuth model exclusions.
 export const isModelExcluded = (
   modelId: string,
   providerType: string,
@@ -338,7 +295,7 @@ export const isModelExcluded = (
   const excludedModels = excluded[providerKey] || excluded[providerType] || [];
   return excludedModels.some((pattern) => {
     if (pattern.includes('*')) {
-      // 支持通配符匹配：先转义正则特殊字符，再将 * 视为通配符
+      // Escape regex metacharacters before expanding wildcards.
       const regexSafePattern = pattern
         .split('*')
         .map((segment) => segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))

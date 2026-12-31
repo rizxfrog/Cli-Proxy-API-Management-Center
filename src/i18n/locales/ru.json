@@ -2839,16 +2839,16 @@
     }
   },
   "codebuddy_quota": {
-    "title": "Квота CodeBuddy CN",
-    "empty_title": "Нет учётных данных CodeBuddy CN",
-    "empty_desc": "Загрузите файл аутентификации CodeBuddy CN, чтобы просмотреть квоту.",
+    "title": "Квота CodeBuddy",
+    "empty_title": "Нет учётных данных {{provider}}",
+    "empty_desc": "Загрузите файл аутентификации {{provider}}, чтобы просмотреть квоту.",
     "idle": "Нажмите, чтобы загрузить квоту",
     "loading": "Загрузка квоты...",
     "load_failed": "Не удалось загрузить квоту: {{message}}",
     "missing_auth_index": "В файле аутентификации отсутствует auth_index",
     "empty_data": "Нет данных о квоте",
-    "invalid_credential": "Учётные данные CodeBuddy CN недействительны или истекли",
-    "quota_error": "Ошибка запроса квоты CodeBuddy CN",
+    "invalid_credential": "Учётные данные {{provider}} недействительны или истекли",
+    "quota_error": "Ошибка запроса квоты {{provider}}",
     "no_package": "Подключено. Пакет кредитов не найден.",
     "plan_label": "Тариф",
     "bonus_pack": "Бонусный пакет {{index}}"

@@ -2851,16 +2851,16 @@
     }
   },
   "codebuddy_quota": {
-    "title": "Quota CodeBuddy CN",
-    "empty_title": "Không có credential CodeBuddy CN",
-    "empty_desc": "Tải lên file xác thực CodeBuddy CN để xem quota.",
+    "title": "Quota CodeBuddy",
+    "empty_title": "Không có credential {{provider}}",
+    "empty_desc": "Tải lên file xác thực {{provider}} để xem quota.",
     "idle": "Nhấn vào đây để làm mới quota",
     "loading": "Đang tải quota...",
     "load_failed": "Không thể tải quota: {{message}}",
     "missing_auth_index": "File xác thực thiếu auth_index",
     "empty_data": "Chưa có dữ liệu quota",
-    "invalid_credential": "Credential CodeBuddy CN không hợp lệ hoặc đã hết hạn",
-    "quota_error": "Lỗi truy vấn quota CodeBuddy CN",
+    "invalid_credential": "Credential {{provider}} không hợp lệ hoặc đã hết hạn",
+    "quota_error": "Lỗi truy vấn quota {{provider}}",
     "no_package": "Đã kết nối. Không tìm thấy gói tín dụng nào.",
     "plan_label": "Gói",
     "bonus_pack": "Gói tặng thêm {{index}}"

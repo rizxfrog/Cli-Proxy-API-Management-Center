@@ -1,5 +1,5 @@
 /**
- * CodeBuddy CN 额度渲染体：套餐 chip + 用量行水位条。
+ * Shared CodeBuddy plan and usage meters for both regions.
  */
 
 import { useMemo } from 'react';
@@ -9,17 +9,17 @@ import { buildResetDisplay } from '@/utils/quota';
 import { useNow } from '@/hooks/useNow';
 import { QuotaMeter } from '../../components/QuotaMeter';
 import { QuotaResetLabel } from '../../components/QuotaResetLabel';
-import { collectQuotaRowInstants, pickUrgentRowId } from '../../resetSchedule';
+import { collectRows, pickUrgentRowId } from '../../resetSchedule';
 import type { QuotaBodyProps } from '../../types';
 
 export function CodeBuddyQuotaBody({ quota, classes }: QuotaBodyProps<CodeBuddyQuotaState>) {
   const { t, i18n } = useTranslation();
   const now = useNow();
   const soonestRowId = useMemo(
-    () => pickUrgentRowId(collectQuotaRowInstants('codebuddy', quota), now),
-    [quota, now]
+    () => pickUrgentRowId(collectRows(quota.rows, 'row'), now),
+    [quota.rows, now]
   );
-  const rows = quota.rows ?? [];
+  const rows = quota.rows;
   const plan = quota.plan ?? null;
 
   if (rows.length === 0) {

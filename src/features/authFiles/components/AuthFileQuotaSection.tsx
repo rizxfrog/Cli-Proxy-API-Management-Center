@@ -13,20 +13,12 @@ import { isRuntimeOnlyAuthFile, type QuotaProviderType } from '@/features/authFi
 import { Button } from '@/components/ui/Button';
 import { IconRefreshCw } from '@/components/ui/icons';
 import { bindQuotaClasses } from '@/features/quota/types';
-import { QUOTA_ADAPTERS, type QuotaCardState } from '@/features/quota/providers';
+import { QUOTA_ADAPTERS, type QuotaMapUpdater } from '@/features/quota/providers';
 import { hasClaudeUsageData } from '@/features/quota/providers/claude/data';
 import styles from './AuthFileQuota.module.scss';
 
 /** Bind the auth-file host's compact styles to the quota rendering contract. */
 const compactQuotaClasses = bindQuotaClasses(styles, 'AuthFileQuota.module.scss');
-
-const assertNever = (value: never): never => {
-  throw new Error(`Unsupported quota type: ${value}`);
-};
-
-type QuotaMapUpdater = (
-  updater: (prev: Record<string, QuotaCardState>) => Record<string, QuotaCardState>
-) => void;
 
 export type AuthFileQuotaSectionProps = {
   file: AuthFileItem;
@@ -43,34 +35,7 @@ export function AuthFileQuotaSection(props: AuthFileQuotaSectionProps) {
   const adapter = QUOTA_ADAPTERS[quotaType];
   const cacheKey = getQuotaCacheKey(file);
 
-  const quota = useQuotaStore((state) => {
-    if (quotaType === 'antigravity')
-      return state.antigravityQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'claude') return state.claudeQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'codebuddy')
-      return state.codebuddyQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'codex') return state.codexQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'devin') return state.devinQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'kimi') return state.kimiQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'minimax') return state.minimaxQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'qodercn') return state.qoderCNQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'trae') return state.traeQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'meta') return state.metaQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'plugin') return state.pluginQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'xai') return state.xaiQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'codearts')
-      return state.codeArtsQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'floatboat')
-      return state.floatboatQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'lobsterai-server')
-      return state.lobsteraiServerQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'loomy') return state.loomyQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'xiaohuanxiong')
-      return state.xiaohuanxiongQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'airjelly') return state.airJellyQuota[cacheKey] as QuotaCardState | undefined;
-    if (quotaType === 'dumate') return state.dumateQuota[cacheKey] as QuotaCardState | undefined;
-    return assertNever(quotaType);
-  });
+  const quota = useQuotaStore((state) => adapter.storeSelector(state)[cacheKey]);
   const retainedClaudeUsage =
     quotaType === 'claude' && hasClaudeUsageData(quota as ClaudeQuotaState | undefined);
 

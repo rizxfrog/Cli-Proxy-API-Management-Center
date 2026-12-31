@@ -3,13 +3,12 @@ import type { TFunction } from 'i18next';
 import { codebuddyAiToResource } from '../src/features/providers/adapters';
 import { PROVIDER_LOGOS } from '../src/features/providers/brandLogos';
 import { PROVIDER_BRAND_ORDER, PROVIDER_DESCRIPTORS } from '../src/features/providers/descriptors';
-import { CODEBUDDY_CONFIG } from '../src/features/quota/providers/codebuddy/data';
+import { CODEBUDDY_AI_CONFIG, CODEBUDDY_CN_CONFIG } from '../src/features/quota/providers/codebuddy/data';
 import { apiCallApi } from '../src/services/api';
 import { apiClient } from '../src/services/api/client';
 import { oauthApi, type BuiltInOAuthProvider } from '../src/services/api/oauth';
 import { providersApi } from '../src/services/api/providers';
 import { normalizeConfigResponse } from '../src/services/api/transformers';
-import { isCodeBuddyAiFile, isCodeBuddyFile } from '../src/utils/quota/validators';
 import type { AuthFileItem } from '../src/types';
 
 const originalGet = apiClient.get;
@@ -154,14 +153,15 @@ describe('CodeBuddy AI (international) provider', () => {
     ]);
   });
 
-  test('matches both CodeBuddy CN and international auth files for quota', () => {
-    const cn = { provider: 'codebuddy-cn' } as AuthFileItem;
-    const ai = { provider: 'codebuddy-ai' } as AuthFileItem;
-
-    expect(isCodeBuddyFile(cn)).toBe(true);
-    expect(isCodeBuddyFile(ai)).toBe(true);
-    expect(isCodeBuddyAiFile(cn)).toBe(false);
-    expect(isCodeBuddyAiFile(ai)).toBe(true);
+  test('each billing region accepts only its own enabled credentials', () => {
+    const cn = { name: 'cn.json', provider: 'codebuddy-cn' };
+    const ai = { name: 'ai.json', provider: 'codebuddy-ai' };
+    expect(CODEBUDDY_CN_CONFIG.filterFn(cn)).toBe(true);
+    expect(CODEBUDDY_CN_CONFIG.filterFn(ai)).toBe(false);
+    expect(CODEBUDDY_AI_CONFIG.filterFn(cn)).toBe(false);
+    expect(CODEBUDDY_AI_CONFIG.filterFn(ai)).toBe(true);
+    expect(CODEBUDDY_AI_CONFIG.filterFn({ ...ai, disabled: true })).toBe(false);
+    expect(CODEBUDDY_CN_CONFIG.filterFn({ ...cn, disabled: true })).toBe(false);
   });
 });
 
@@ -195,7 +195,7 @@ describe('CodeBuddy AI quota dispatch', () => {
     }) as typeof apiCallApi.request;
 
     const t = ((key: string) => key) as unknown as TFunction;
-    const result = await CODEBUDDY_CONFIG.fetchQuota(
+    const result = await CODEBUDDY_AI_CONFIG.fetchQuota(
       { name: 'ai.json', provider: 'codebuddy-ai', auth_index: 'auth-1' } as AuthFileItem,
       t
     );
@@ -235,7 +235,7 @@ describe('CodeBuddy AI quota dispatch', () => {
     }) as typeof apiCallApi.request;
 
     const t = ((key: string) => key) as unknown as TFunction;
-    await CODEBUDDY_CONFIG.fetchQuota(
+    await CODEBUDDY_CN_CONFIG.fetchQuota(
       { name: 'cn.json', provider: 'codebuddy-cn', auth_index: 'auth-2' } as AuthFileItem,
       t
     );

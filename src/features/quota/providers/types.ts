@@ -1,9 +1,4 @@
-/**
- * 额度提供商数据层契约。
- *
- * data.ts 模块只做「取数 + 状态构造」：不 import React、不 import SCSS，
- * 因此可以被 bun:test 纯逻辑测试直接消费。渲染由同目录的 *QuotaBody 组件承担。
- */
+/** Keep provider data and state builders independent of React and styles. */
 
 import type { TFunction } from 'i18next';
 import type {
@@ -35,7 +30,8 @@ export type QuotaProviderType =
   | 'antigravity'
   | 'claude'
   | 'codearts'
-  | 'codebuddy'
+  | 'codebuddy-cn'
+  | 'codebuddy-ai'
   | 'codex'
   | 'devin'
   | 'floatboat'
@@ -52,12 +48,13 @@ export type QuotaProviderType =
   | 'xai'
   | 'meta';
 
-/** useQuotaStore 的结构契约（storeSelector/storeSetter 依赖）。 */
+/** Store contract used by provider selectors and setters. */
 export interface QuotaStore {
   antigravityQuota: Record<string, AntigravityQuotaState>;
   claudeQuota: Record<string, ClaudeQuotaState>;
   codeArtsQuota: Record<string, CodeArtsQuotaState>;
-  codebuddyQuota: Record<string, CodeBuddyQuotaState>;
+  codebuddyCNQuota: Record<string, CodeBuddyQuotaState>;
+  codebuddyAIQuota: Record<string, CodeBuddyQuotaState>;
   codexQuota: Record<string, CodexQuotaState>;
   devinQuota: Record<string, DevinQuotaState>;
   floatboatQuota: Record<string, FloatboatQuotaState>;
@@ -76,7 +73,8 @@ export interface QuotaStore {
   setAntigravityQuota: (updater: QuotaUpdater<Record<string, AntigravityQuotaState>>) => void;
   setClaudeQuota: (updater: QuotaUpdater<Record<string, ClaudeQuotaState>>) => void;
   setCodeArtsQuota: (updater: QuotaUpdater<Record<string, CodeArtsQuotaState>>) => void;
-  setCodebuddyQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
+  setCodebuddyCNQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
+  setCodebuddyAIQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
   setCodexQuota: (updater: QuotaUpdater<Record<string, CodexQuotaState>>) => void;
   setDevinQuota: (updater: QuotaUpdater<Record<string, DevinQuotaState>>) => void;
   setFloatboatQuota: (updater: QuotaUpdater<Record<string, FloatboatQuotaState>>) => void;

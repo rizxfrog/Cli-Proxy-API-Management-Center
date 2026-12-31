@@ -2871,16 +2871,16 @@
     }
   },
   "codebuddy_quota": {
-    "title": "CodeBuddy CN 額度",
-    "empty_title": "暫無 CodeBuddy CN 認證",
-    "empty_desc": "上傳 CodeBuddy CN 認證檔案後即可查看額度。",
+    "title": "CodeBuddy 額度",
+    "empty_title": "暫無 {{provider}} 認證",
+    "empty_desc": "上傳 {{provider}} 認證檔案後即可查看額度。",
     "idle": "點擊此處重新整理額度",
     "loading": "正在載入額度...",
     "load_failed": "額度取得失敗：{{message}}",
     "missing_auth_index": "認證檔案缺少 auth_index",
     "empty_data": "暫無額度資料",
-    "invalid_credential": "CodeBuddy CN 憑證無效或已過期",
-    "quota_error": "CodeBuddy CN 額度查詢錯誤",
+    "invalid_credential": "{{provider}} 憑證無效或已過期",
+    "quota_error": "{{provider}} 額度查詢錯誤",
     "no_package": "已連線，但未找到額度包。",
     "plan_label": "方案",
     "bonus_pack": "活動贈送包 {{index}}"

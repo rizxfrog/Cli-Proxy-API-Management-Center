@@ -4,13 +4,18 @@
 
 import type { AuthFileItem } from '@/types';
 
-export function resolveAuthProvider(file: AuthFileItem): string {
-  const raw = file.provider ?? file.type ?? '';
-  const key = String(raw).trim().toLowerCase().replace(/_/g, '-');
+export function normalizeQuotaProvider(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/_/g, '-');
+  // Unqualified CodeBuddy credentials historically used the CN billing endpoint.
+  if (key === 'codebuddy') return 'codebuddy-cn';
   if (key === 'x-ai' || key === 'grok') return 'xai';
   // Kimi International (kimi.ai) accounts share Kimi's quota API on another host.
   if (key === 'kimi-ai') return 'kimi';
   return key;
+}
+
+export function resolveAuthProvider(file: AuthFileItem): string {
+  return normalizeQuotaProvider(String(file.provider ?? file.type ?? ''));
 }
 
 export function isAntigravityFile(file: AuthFileItem): boolean {
@@ -37,11 +42,8 @@ export function isXaiFile(file: AuthFileItem): boolean {
   return resolveAuthProvider(file) === 'xai';
 }
 
-export function isCodeBuddyFile(file: AuthFileItem): boolean {
-  const provider = resolveAuthProvider(file);
-  // The quota card tab id is 'codebuddy'; regional credentials arrive as
-  // codebuddy-cn / codebuddy-ai. All three render the same card.
-  return provider === 'codebuddy' || provider === 'codebuddy-cn' || provider === 'codebuddy-ai';
+export function isCodeBuddyCnFile(file: AuthFileItem): boolean {
+  return resolveAuthProvider(file) === 'codebuddy-cn';
 }
 
 export function isCodeArtsFile(file: AuthFileItem): boolean {
@@ -131,7 +133,8 @@ export const BUILT_IN_QUOTA_PROVIDERS: ReadonlySet<string> = new Set([
   'kimi',
   'meta',
   'xai',
-  'codebuddy',
+  'codebuddy-cn',
+  'codebuddy-ai',
   'codearts',
   'qodercn',
   'minimax',

@@ -22,9 +22,9 @@ const FILES: AuthFileItem[] = [
   file('claude-a.json', 'claude'),
   file('kimi-a.json', 'kimi'),
   file('codex-b.json', 'codex'),
-  file('grok-a.json', 'grok'), // 别名归一到 xai
-  file('gemini-a.json', 'gemini'), // 不支持额度
-  file('claude-off.json', 'claude', { disabled: true }), // 停用
+  file('grok-a.json', 'grok'), // Alias for xai.
+  file('gemini-a.json', 'gemini'), // Unsupported.
+  file('claude-off.json', 'claude', { disabled: true }),
 ];
 
 describe('refresh-all list handoff', () => {
@@ -56,6 +56,16 @@ describe('resolveQuotaProviderType', () => {
 });
 
 describe('classifyQuotaFiles', () => {
+  test('keeps CodeBuddy regions separate even with plugin support and legacy CN files', () => {
+    const cn = file('cn.json', 'codebuddy-cn', { supportsQuota: true });
+    const ai = file('ai.json', 'codebuddy-ai', { supportsQuota: true });
+    const legacy = file('legacy.json', 'codebuddy');
+    const entries = classifyQuotaFiles([ai, cn, legacy, file('off', 'codebuddy-cn', { disabled: true })]);
+    expect(buildTabCounts(entries)).toMatchObject({ all: 3, 'codebuddy-cn': 2, 'codebuddy-ai': 1 });
+    expect(filterEntriesByTab(entries, 'codebuddy-cn').map((entry) => entry.file)).toEqual([cn, legacy]);
+    expect(filterEntriesByTab(entries, 'codebuddy-ai').map((entry) => entry.file)).toEqual([ai]);
+  });
+
   test('drops unsupported and disabled files', () => {
     const entries = classifyQuotaFiles(FILES);
     expect(entries.map((entry) => entry.file.name)).not.toContain('gemini-a.json');
@@ -76,7 +86,8 @@ describe('buildTabCounts', () => {
       claude: 1,
       antigravity: 0,
       codex: 2,
-      codebuddy: 0,
+      'codebuddy-cn': 0,
+      'codebuddy-ai': 0,
       codearts: 0,
       qodercn: 0,
       minimax: 0,

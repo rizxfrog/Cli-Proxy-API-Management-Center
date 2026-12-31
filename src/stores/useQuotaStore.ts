@@ -34,7 +34,8 @@ interface QuotaStoreState {
   antigravityQuota: Record<string, AntigravityQuotaState>;
   claudeQuota: Record<string, ClaudeQuotaState>;
   codeArtsQuota: Record<string, CodeArtsQuotaState>;
-  codebuddyQuota: Record<string, CodeBuddyQuotaState>;
+  codebuddyCNQuota: Record<string, CodeBuddyQuotaState>;
+  codebuddyAIQuota: Record<string, CodeBuddyQuotaState>;
   codexQuota: Record<string, CodexQuotaState>;
   devinQuota: Record<string, DevinQuotaState>;
   kimiQuota: Record<string, KimiQuotaState>;
@@ -53,7 +54,8 @@ interface QuotaStoreState {
   setAntigravityQuota: (updater: QuotaUpdater<Record<string, AntigravityQuotaState>>) => void;
   setClaudeQuota: (updater: QuotaUpdater<Record<string, ClaudeQuotaState>>) => void;
   setCodeArtsQuota: (updater: QuotaUpdater<Record<string, CodeArtsQuotaState>>) => void;
-  setCodebuddyQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
+  setCodebuddyCNQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
+  setCodebuddyAIQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
   setCodexQuota: (updater: QuotaUpdater<Record<string, CodexQuotaState>>) => void;
   setDevinQuota: (updater: QuotaUpdater<Record<string, DevinQuotaState>>) => void;
   setKimiQuota: (updater: QuotaUpdater<Record<string, KimiQuotaState>>) => void;
@@ -85,7 +87,8 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
   antigravityQuota: {},
   claudeQuota: {},
   codeArtsQuota: {},
-  codebuddyQuota: {},
+  codebuddyCNQuota: {},
+  codebuddyAIQuota: {},
   codexQuota: {},
   devinQuota: {},
   kimiQuota: {},
@@ -139,10 +142,10 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
     set((state) => ({
       codeArtsQuota: resolveUpdater(updater, state.codeArtsQuota),
     })),
-  setCodebuddyQuota: (updater) =>
-    set((state) => ({
-      codebuddyQuota: resolveUpdater(updater, state.codebuddyQuota),
-    })),
+  setCodebuddyCNQuota: (updater) =>
+    set((state) => ({ codebuddyCNQuota: resolveUpdater(updater, state.codebuddyCNQuota) })),
+  setCodebuddyAIQuota: (updater) =>
+    set((state) => ({ codebuddyAIQuota: resolveUpdater(updater, state.codebuddyAIQuota) })),
   setCodexQuota: (updater) =>
     set((state) => ({
       codexQuota: resolveUpdater(updater, state.codexQuota),
@@ -220,7 +223,8 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
           antigravityQuota: omitNames(state.antigravityQuota),
           claudeQuota: omitNames(state.claudeQuota),
           codeArtsQuota: omitNames(state.codeArtsQuota),
-          codebuddyQuota: omitNames(state.codebuddyQuota),
+          codebuddyCNQuota: omitNames(state.codebuddyCNQuota),
+          codebuddyAIQuota: omitNames(state.codebuddyAIQuota),
           codexQuota: omitNames(state.codexQuota),
           devinQuota: omitNames(state.devinQuota),
           kimiQuota: omitNames(state.kimiQuota),
@@ -244,7 +248,8 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
         antigravityQuota: {},
         claudeQuota: {},
         codeArtsQuota: {},
-        codebuddyQuota: {},
+        codebuddyCNQuota: {},
+        codebuddyAIQuota: {},
         codexQuota: {},
         devinQuota: {},
         kimiQuota: {},

@@ -42,6 +42,18 @@ describe('resolveAuthFileQuotaType', () => {
     expect(resolveAuthFileQuotaType(authFile({ type: 'kimi' }), 'all')).toBe('kimi');
   });
 
+  test('shows regional CodeBuddy quota in All and only on the matching provider tab', () => {
+    const cn = authFile({ type: 'codebuddy-cn' });
+    const ai = authFile({ type: 'codebuddy-ai', supportsQuota: true });
+    expect(resolveAuthFileQuotaType(cn, 'all')).toBe('codebuddy-cn');
+    expect(resolveAuthFileQuotaType(cn, 'codebuddy-cn')).toBe('codebuddy-cn');
+    expect(resolveAuthFileQuotaType(cn, 'codebuddy-ai')).toBeNull();
+    expect(resolveAuthFileQuotaType(ai, 'all')).toBe('codebuddy-ai');
+    expect(resolveAuthFileQuotaType(ai, 'codebuddy-ai')).toBe('codebuddy-ai');
+    expect(resolveAuthFileQuotaType(ai, 'codebuddy-cn')).toBeNull();
+    expect(resolveAuthFileQuotaType(authFile({ type: 'codebuddy' }), 'codebuddy')).toBe('codebuddy-cn');
+  });
+
   test('does not expose quota for unsupported or mismatched providers', () => {
     expect(resolveAuthFileQuotaType(authFile({ type: 'gemini' }), 'all')).toBeNull();
     expect(resolveAuthFileQuotaType(authFile({ type: 'codex' }), 'claude')).toBeNull();

@@ -165,7 +165,7 @@ describe('MiniMax quota wiring', () => {
 
   test('does not absorb other providers', () => {
     const codeBuddy = { name: 'b.json', type: 'codebuddy-cn' } as unknown as AuthFileItem;
-    expect(resolveQuotaProviderType(codeBuddy)).toBe('codebuddy');
+    expect(resolveQuotaProviderType(codeBuddy)).toBe('codebuddy-cn');
   });
 
   test('resolves the tab label and icon', () => {

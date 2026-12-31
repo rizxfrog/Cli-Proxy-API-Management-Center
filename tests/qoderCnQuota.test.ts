@@ -30,7 +30,7 @@ const t = (() => {
  * The payload shape captured from GET /v0/management/qoder-cn-quota for the live
  * CN account: an empty plan allowance (0/0) plus a 200-credit resource pack. This
  * is the two-meter card the official client renders as
- * 套餐内 Credits 0/0 + 资源包 0/200.
+ * Plan credits 0/0 plus a resource pack at 0/200.
  */
 const twoBucketPayload = () => ({
   plan: 'Free',
@@ -320,7 +320,7 @@ describe('Qoder CN quota wiring', () => {
     const codeArts = { name: 'a.json', type: 'codearts' } as unknown as AuthFileItem;
     const codeBuddy = { name: 'b.json', type: 'codebuddy-cn' } as unknown as AuthFileItem;
     expect(resolveQuotaProviderType(codeArts)).toBe('codearts');
-    expect(resolveQuotaProviderType(codeBuddy)).toBe('codebuddy');
+    expect(resolveQuotaProviderType(codeBuddy)).toBe('codebuddy-cn');
   });
 
   test('resolves the tab label and icon', () => {

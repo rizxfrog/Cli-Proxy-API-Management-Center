@@ -1,9 +1,4 @@
-/**
- * CodeBuddy 额度数据层：Tencent billing-meter 计费端点。
- * 同时覆盖中国版（copilot.tencent.com）与国际版（www.codebuddy.ai），
- * 两者为同一套 /v2 REST 协议，仅 host 与鉴权域名不同。
- * React-free / SCSS-free —— 由 tests/codebuddyQuota.test.ts 直接消费。
- */
+/** CN and AI use the same billing protocol on separate authentication domains. */
 
 import type { TFunction } from 'i18next';
 import type { AuthFileItem, CodeBuddyQuotaRow, CodeBuddyQuotaState } from '@/types';
@@ -16,7 +11,7 @@ import {
   parseCodeBuddyUsagePayload,
   buildCodeBuddyQuotaRows,
   createStatusError,
-  isCodeBuddyFile,
+  isCodeBuddyCnFile,
   isCodeBuddyAiFile,
   isDisabledAuthFile,
 } from '@/utils/quota';
@@ -36,6 +31,7 @@ const fetchCodeBuddyQuota = async (file: AuthFileItem, t: TFunction): Promise<Co
   }
 
   const isInternational = isCodeBuddyAiFile(file);
+  const provider = isInternational ? 'CodeBuddy AI' : 'CodeBuddy CN';
 
   const result = await apiCallApi.request({
     authIndex,
@@ -46,7 +42,7 @@ const fetchCodeBuddyQuota = async (file: AuthFileItem, t: TFunction): Promise<Co
   });
 
   if (result.statusCode === 401 || result.statusCode === 403) {
-    throw createStatusError(t('codebuddy_quota.invalid_credential'), result.statusCode);
+    throw createStatusError(t('codebuddy_quota.invalid_credential', { provider }), result.statusCode);
   }
   if (result.statusCode < 200 || result.statusCode >= 300) {
     throw createStatusError(getApiCallErrorMessage(result), result.statusCode);
@@ -57,9 +53,8 @@ const fetchCodeBuddyQuota = async (file: AuthFileItem, t: TFunction): Promise<Co
     throw new Error(t('codebuddy_quota.empty_data'));
   }
   if (payload.code !== 0) {
-    throw new Error(
-      payload.msg ? `${t('codebuddy_quota.quota_error')}: ${payload.msg}` : t('codebuddy_quota.quota_error')
-    );
+    const message = t('codebuddy_quota.quota_error', { provider });
+    throw new Error(payload.msg ? `${message}: ${payload.msg}` : message);
   }
 
   const accounts = payload.data?.Response?.Data?.Accounts ?? [];
@@ -68,19 +63,20 @@ const fetchCodeBuddyQuota = async (file: AuthFileItem, t: TFunction): Promise<Co
   }
 
   const basePkg = accounts[0] ?? {};
-  const plan =
-    basePkg.PackageName || basePkg.SubProductName || (isInternational ? 'CodeBuddy AI' : 'CodeBuddy CN');
+  const plan = basePkg.PackageName || basePkg.SubProductName || provider;
 
   return { plan, rows: buildCodeBuddyQuotaRows(accounts) };
 };
 
-export const CODEBUDDY_CONFIG: QuotaProviderData<CodeBuddyQuotaState, CodeBuddyQuotaData> = {
-  type: 'codebuddy',
+type CodeBuddyConfig = QuotaProviderData<CodeBuddyQuotaState, CodeBuddyQuotaData>;
+
+export const CODEBUDDY_CN_CONFIG: CodeBuddyConfig = {
+  type: 'codebuddy-cn',
   i18nPrefix: 'codebuddy_quota',
-  filterFn: (file) => isCodeBuddyFile(file) && !isDisabledAuthFile(file),
+  filterFn: (file) => isCodeBuddyCnFile(file) && !isDisabledAuthFile(file),
   fetchQuota: fetchCodeBuddyQuota,
-  storeSelector: (state) => state.codebuddyQuota,
-  storeSetter: 'setCodebuddyQuota',
+  storeSelector: (state) => state.codebuddyCNQuota,
+  storeSetter: 'setCodebuddyCNQuota',
   buildLoadingState: () => ({ status: 'loading', rows: [], plan: null }),
   buildSuccessState: (data) => ({ status: 'success', rows: data.rows, plan: data.plan }),
   buildErrorState: (message, status) => ({
@@ -90,4 +86,12 @@ export const CODEBUDDY_CONFIG: QuotaProviderData<CodeBuddyQuotaState, CodeBuddyQ
     error: message,
     errorStatus: status,
   }),
+};
+
+export const CODEBUDDY_AI_CONFIG: CodeBuddyConfig = {
+  ...CODEBUDDY_CN_CONFIG,
+  type: 'codebuddy-ai',
+  filterFn: (file) => isCodeBuddyAiFile(file) && !isDisabledAuthFile(file),
+  storeSelector: (state) => state.codebuddyAIQuota,
+  storeSetter: 'setCodebuddyAIQuota',
 };
