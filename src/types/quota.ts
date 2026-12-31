@@ -634,6 +634,34 @@ export interface TraeQuotaState {
   errorStatus?: number;
 }
 
+export type DevEcoQuotaRow =
+  | {
+      id: 'credits';
+      balance: number;
+      used?: number;
+      total?: number;
+      resetAtMs?: never;
+    }
+  | {
+      id: 'hourly' | 'weekly' | 'monthly';
+      used: number;
+      total: number;
+      resetAtMs?: number;
+      periodHours?: number;
+      labelKey: string;
+    };
+
+export interface DevEcoQuotaData {
+  observedAtMs: number;
+  rows: DevEcoQuotaRow[];
+}
+
+export interface DevEcoQuotaState extends Partial<DevEcoQuotaData> {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  error?: string;
+  errorStatus?: number;
+}
+
 /** A credit meter, a token plan or a gateway pool. Batch expiry never resets a pool. */
 export interface CodeArtsQuotaRow {
   periodHours?: number | null;

@@ -26,6 +26,7 @@ export type BuiltInOAuthProvider =
   | 'devin'
   | 'xiaohuanxiong'
   | 'codearts'
+  | 'deveco'
   | 'meta'
   | 'floatboat'
   | 'lobsterai-server'
@@ -92,6 +93,13 @@ export const oauthApi = {
       ...(signal ? { signal } : {}),
     });
   },
+
+  loginDevEco: (jwt: string, signal?: AbortSignal) =>
+    apiClient.post<OAuthCallbackResponse>(
+      '/deveco-login',
+      { jwt: jwt.trim() },
+      signal ? { signal } : undefined
+    ),
 
   getAuthStatus: (state: string, signal?: AbortSignal) =>
     apiClient.get<OAuthStatusResponse>(`/oauth/status`, {

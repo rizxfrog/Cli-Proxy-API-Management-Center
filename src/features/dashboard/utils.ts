@@ -19,6 +19,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   antigravity: 'Antigravity',
   xiaohuanxiong: 'Xiaohuanxiong',
   codearts: 'CodeArts',
+  deveco: 'DevEco Code',
   qodercn: 'Qoder CN',
   qoderai: 'Qoder AI',
   cline: 'Cline',

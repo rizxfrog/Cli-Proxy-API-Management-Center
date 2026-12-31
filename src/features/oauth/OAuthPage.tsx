@@ -123,10 +123,9 @@ export function OAuthPage() {
     focusedRef.current = card.id;
     setDialog({ kind: 'oauth', id: card.id });
     setDialogOpen(true);
-    // 已有进行中/失败/刚成功的尝试 → 只是重新打开查看；否则立即开始登录。
-    // SMS 流程例外：点开先进表单，手机号填好后再手动发码。
-    const isSms = card.kind === 'builtin' && card.flow === 'sms';
-    if (!isSms && !flows.states[card.id]?.status) void flows.startAuth(card.id);
+    // SMS needs a phone number; DevEco requires agreement confirmation before either login.
+    if (card.kind === 'builtin' && (card.flow === 'sms' || card.id === 'deveco')) return;
+    if (!flows.states[card.id]?.status) void flows.startAuth(card.id);
   };
 
   const openVertex = () => {
@@ -232,6 +231,7 @@ export function OAuthPage() {
 
       {dialogCard && (
         <OAuthFlowDialog
+          key={apiBase}
           open={dialogOpen && dialog?.kind === 'oauth'}
           providerId={dialogCard.id}
           heading={headingOf(dialogCard)}
@@ -272,7 +272,14 @@ export function OAuthPage() {
                 }
               : undefined
           }
-          onStart={() => void flows.startAuth(dialogCard.id)}
+          onDevEcoLogin={dialogCard.id === 'deveco' ? flows.loginDevEco : undefined}
+          onStart={() => {
+            if (dialogCard.id === 'deveco' && flows.states.deveco?.status === 'success') {
+              flows.dismissSuccess('deveco');
+              return;
+            }
+            void flows.startAuth(dialogCard.id);
+          }}
           onCancel={() => void flows.cancelAuth(dialogCard.id)}
           onCallbackChange={(value) => flows.setCallbackInput(dialogCard.id, value)}
           onCallbackSubmit={() => void flows.submitCallback(dialogCard.id)}

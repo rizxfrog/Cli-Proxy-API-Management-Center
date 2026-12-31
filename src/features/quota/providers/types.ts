@@ -6,6 +6,7 @@ import type {
   AuthFileItem,
   ClaudeQuotaState,
   CodeArtsQuotaState,
+  DevEcoQuotaState,
   CodeBuddyQuotaState,
   CodexQuotaState,
   DevinQuotaState,
@@ -30,6 +31,7 @@ export type QuotaProviderType =
   | 'antigravity'
   | 'claude'
   | 'codearts'
+  | 'deveco'
   | 'codebuddy-cn'
   | 'codebuddy-ai'
   | 'codex'
@@ -53,6 +55,7 @@ export interface QuotaStore {
   antigravityQuota: Record<string, AntigravityQuotaState>;
   claudeQuota: Record<string, ClaudeQuotaState>;
   codeArtsQuota: Record<string, CodeArtsQuotaState>;
+  devEcoQuota: Record<string, DevEcoQuotaState>;
   codebuddyCNQuota: Record<string, CodeBuddyQuotaState>;
   codebuddyAIQuota: Record<string, CodeBuddyQuotaState>;
   codexQuota: Record<string, CodexQuotaState>;
@@ -73,6 +76,7 @@ export interface QuotaStore {
   setAntigravityQuota: (updater: QuotaUpdater<Record<string, AntigravityQuotaState>>) => void;
   setClaudeQuota: (updater: QuotaUpdater<Record<string, ClaudeQuotaState>>) => void;
   setCodeArtsQuota: (updater: QuotaUpdater<Record<string, CodeArtsQuotaState>>) => void;
+  setDevEcoQuota: (updater: QuotaUpdater<Record<string, DevEcoQuotaState>>) => void;
   setCodebuddyCNQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
   setCodebuddyAIQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
   setCodexQuota: (updater: QuotaUpdater<Record<string, CodexQuotaState>>) => void;

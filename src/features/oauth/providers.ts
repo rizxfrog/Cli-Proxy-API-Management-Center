@@ -23,6 +23,7 @@ import iconCline from '@/assets/icons/cline.png';
 import iconTrae from '@/assets/icons/trae.png';
 import iconXiaohuanxiong from '@/assets/icons/xiaohuanxiong.svg';
 import iconCodeArts from '@/assets/icons/codearts.svg';
+import iconDevEco from '@/assets/icons/deveco.svg';
 import iconFloatboat from '@/assets/icons/floatboat.svg';
 import iconLobsteraiServer from '@/assets/icons/lobsterai.svg';
 import iconLoomy from '@/assets/icons/loomy.svg';
@@ -217,6 +218,14 @@ export const OAUTH_PROVIDERS: BuiltInOAuthProviderCard[] = [
     label: 'CodeArts',
     titleKey: 'auth_login.codearts_oauth_title',
     icon: iconCodeArts,
+    flow: 'browser',
+  },
+  {
+    kind: 'builtin',
+    id: 'deveco',
+    label: 'DevEco Code',
+    titleKey: 'auth_login.deveco_oauth_title',
+    icon: iconDevEco,
     flow: 'browser',
   },
   {

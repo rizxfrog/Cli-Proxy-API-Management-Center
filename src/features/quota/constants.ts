@@ -8,6 +8,7 @@ export const QUOTA_TAB_ORDER: readonly QuotaProviderType[] = [
   'codebuddy-cn',
   'codebuddy-ai',
   'codearts',
+  'deveco',
   'qodercn',
   'minimax',
   'trae',

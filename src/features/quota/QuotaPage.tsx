@@ -130,6 +130,7 @@ export function QuotaPage() {
   const antigravityQuota = useQuotaStore((state) => state.antigravityQuota);
   const claudeQuota = useQuotaStore((state) => state.claudeQuota);
   const codeArtsQuota = useQuotaStore((state) => state.codeArtsQuota);
+  const devEcoQuota = useQuotaStore((state) => state.devEcoQuota);
   const codebuddyCNQuota = useQuotaStore((state) => state.codebuddyCNQuota);
   const codebuddyAIQuota = useQuotaStore((state) => state.codebuddyAIQuota);
   const codexQuota = useQuotaStore((state) => state.codexQuota);
@@ -154,6 +155,7 @@ export function QuotaPage() {
         antigravity: antigravityQuota,
         claude: claudeQuota,
         codearts: codeArtsQuota,
+        deveco: devEcoQuota,
         'codebuddy-cn': codebuddyCNQuota,
         'codebuddy-ai': codebuddyAIQuota,
         codex: codexQuota,
@@ -176,6 +178,7 @@ export function QuotaPage() {
       antigravityQuota,
       claudeQuota,
       codeArtsQuota,
+      devEcoQuota,
       codebuddyCNQuota,
       codebuddyAIQuota,
       codexQuota,

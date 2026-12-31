@@ -6,6 +6,7 @@ import type { AuthFileItem } from '@/types';
 import { ANTIGRAVITY_CONFIG } from './providers/antigravity/data';
 import { CLAUDE_CONFIG } from './providers/claude/data';
 import { CODEARTS_CONFIG } from './providers/codearts/data';
+import { DEVECO_CONFIG } from './providers/deveco/data';
 import { CODEBUDDY_AI_CONFIG, CODEBUDDY_CN_CONFIG } from './providers/codebuddy/data';
 import { CODEX_CONFIG } from './providers/codex/data';
 import { DEVIN_CONFIG } from './providers/devin/data';
@@ -29,6 +30,7 @@ const QUOTA_FILTER_MAP: Record<QuotaProviderType, (file: AuthFileItem) => boolea
   antigravity: ANTIGRAVITY_CONFIG.filterFn,
   claude: CLAUDE_CONFIG.filterFn,
   codearts: CODEARTS_CONFIG.filterFn,
+  deveco: DEVECO_CONFIG.filterFn,
   'codebuddy-cn': CODEBUDDY_CN_CONFIG.filterFn,
   'codebuddy-ai': CODEBUDDY_AI_CONFIG.filterFn,
   codex: CODEX_CONFIG.filterFn,

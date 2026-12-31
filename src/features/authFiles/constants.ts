@@ -18,6 +18,7 @@ import iconTrae from '@/assets/icons/trae.png';
 import iconVertex from '@/assets/icons/vertex.svg';
 import iconXiaohuanxiong from '@/assets/icons/xiaohuanxiong.svg';
 import iconCodeArts from '@/assets/icons/codearts.svg';
+import iconDevEco from '@/assets/icons/deveco.svg';
 import iconLoomy from '@/assets/icons/loomy.svg';
 import iconAirJelly from '@/assets/icons/airjelly.svg';
 import iconCline from '@/assets/icons/cline.png';
@@ -53,6 +54,7 @@ export const OAUTH_PROVIDER_PRESETS = [
   'claude',
   'codex',
   'devin',
+  'deveco',
   'kimi',
   'minimax',
   'minimax-cn',
@@ -91,6 +93,7 @@ export const AUTH_FILE_ICONS: Record<string, AuthFileIconAsset> = {
   antigravity: iconAntigravity,
   xiaohuanxiong: iconXiaohuanxiong,
   codearts: iconCodeArts,
+  deveco: iconDevEco,
   loomy: iconLoomy,
   airjelly: iconAirJelly,
   dumate: iconDumate,

@@ -8,6 +8,7 @@ import type {
   AntigravityQuotaState,
   ClaudeQuotaState,
   CodeArtsQuotaState,
+  DevEcoQuotaState,
   CodeBuddyQuotaState,
   CodexQuotaState,
   DevinQuotaState,
@@ -34,6 +35,7 @@ interface QuotaStoreState {
   antigravityQuota: Record<string, AntigravityQuotaState>;
   claudeQuota: Record<string, ClaudeQuotaState>;
   codeArtsQuota: Record<string, CodeArtsQuotaState>;
+  devEcoQuota: Record<string, DevEcoQuotaState>;
   codebuddyCNQuota: Record<string, CodeBuddyQuotaState>;
   codebuddyAIQuota: Record<string, CodeBuddyQuotaState>;
   codexQuota: Record<string, CodexQuotaState>;
@@ -54,6 +56,7 @@ interface QuotaStoreState {
   setAntigravityQuota: (updater: QuotaUpdater<Record<string, AntigravityQuotaState>>) => void;
   setClaudeQuota: (updater: QuotaUpdater<Record<string, ClaudeQuotaState>>) => void;
   setCodeArtsQuota: (updater: QuotaUpdater<Record<string, CodeArtsQuotaState>>) => void;
+  setDevEcoQuota: (updater: QuotaUpdater<Record<string, DevEcoQuotaState>>) => void;
   setCodebuddyCNQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
   setCodebuddyAIQuota: (updater: QuotaUpdater<Record<string, CodeBuddyQuotaState>>) => void;
   setCodexQuota: (updater: QuotaUpdater<Record<string, CodexQuotaState>>) => void;
@@ -87,6 +90,7 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
   antigravityQuota: {},
   claudeQuota: {},
   codeArtsQuota: {},
+  devEcoQuota: {},
   codebuddyCNQuota: {},
   codebuddyAIQuota: {},
   codexQuota: {},
@@ -138,6 +142,8 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
       }
       return { claudeQuota: retained };
     }),
+  setDevEcoQuota: (updater) =>
+    set((state) => ({ devEcoQuota: resolveUpdater(updater, state.devEcoQuota) })),
   setCodeArtsQuota: (updater) =>
     set((state) => ({
       codeArtsQuota: resolveUpdater(updater, state.codeArtsQuota),
@@ -223,6 +229,7 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
           antigravityQuota: omitNames(state.antigravityQuota),
           claudeQuota: omitNames(state.claudeQuota),
           codeArtsQuota: omitNames(state.codeArtsQuota),
+          devEcoQuota: omitNames(state.devEcoQuota),
           codebuddyCNQuota: omitNames(state.codebuddyCNQuota),
           codebuddyAIQuota: omitNames(state.codebuddyAIQuota),
           codexQuota: omitNames(state.codexQuota),
@@ -248,6 +255,7 @@ export const useQuotaStore = create<QuotaStoreState>((set) => ({
         antigravityQuota: {},
         claudeQuota: {},
         codeArtsQuota: {},
+        devEcoQuota: {},
         codebuddyCNQuota: {},
         codebuddyAIQuota: {},
         codexQuota: {},

@@ -163,6 +163,7 @@ export function collectQuotaRowInstants(
     provider === 'codebuddy-ai' ||
     provider === 'trae' ||
     provider === 'codearts' ||
+    provider === 'deveco' ||
     provider === 'qodercn'
   ) {
     return collectRows((quota as { rows?: WindowLike[] }).rows ?? [], 'row');

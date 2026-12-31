@@ -14,6 +14,8 @@ import { CODEBUDDY_AI_CONFIG, CODEBUDDY_CN_CONFIG } from './codebuddy/data';
 import { CodeBuddyQuotaBody } from './codebuddy/CodeBuddyQuotaBody';
 import { CODEARTS_CONFIG } from './codearts/data';
 import { CodeArtsQuotaBody } from './codearts/CodeArtsQuotaBody';
+import { DEVECO_CONFIG } from './deveco/data';
+import { DevEcoQuotaBody } from './deveco/DevEcoQuotaBody';
 import { DEVIN_CONFIG } from './devin/data';
 import { FLOATBOAT_CONFIG } from './floatboat/data';
 import { FloatboatQuotaBody } from './floatboat/FloatboatQuotaBody';
@@ -77,6 +79,7 @@ export const QUOTA_ADAPTERS: Record<QuotaProviderType, QuotaAdapter> = {
   'codebuddy-cn': { ...CODEBUDDY_CN_CONFIG, Body: CodeBuddyQuotaBody } as unknown as QuotaAdapter,
   'codebuddy-ai': { ...CODEBUDDY_AI_CONFIG, Body: CodeBuddyQuotaBody } as unknown as QuotaAdapter,
   codearts: { ...CODEARTS_CONFIG, Body: CodeArtsQuotaBody } as unknown as QuotaAdapter,
+  deveco: { ...DEVECO_CONFIG, Body: DevEcoQuotaBody } as unknown as QuotaAdapter,
   codex: { ...CODEX_CONFIG, Body: CodexQuotaBody } as unknown as QuotaAdapter,
   devin: { ...DEVIN_CONFIG, Body: DevinQuotaBody } as unknown as QuotaAdapter,
   floatboat: { ...FLOATBOAT_CONFIG, Body: FloatboatQuotaBody } as unknown as QuotaAdapter,

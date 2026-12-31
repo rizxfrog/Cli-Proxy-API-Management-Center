@@ -1,9 +1,9 @@
 import { QRCodeSVG } from 'qrcode.react';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { IconExternalLink, IconLoader2 } from '@/components/ui/icons';
-import { callbackTextKey, type ProviderFlowState } from '../hooks/useOAuthFlows';
+import { callbackTextKey, supportsSessionCancel, type ProviderFlowState } from '../hooks/useOAuthFlows';
 import { resolveFlowView, splitAuthUrl, type FlowView } from '../flowView';
 import { BrandGlyph } from './BrandGlyph';
 import { CopyButton } from './CopyButton';
@@ -74,6 +74,7 @@ export interface OAuthFlowDialogProps {
   sms?: SmsFlow;
   /** AirJelly 专属：Google OAuth 步骤之外的邮箱/密码登录与注册表单。 */
   airjelly?: AirJellyFlow;
+  onDevEcoLogin?: (jwt: string) => void;
   onStart: () => void;
   onCancel: () => void;
   onCallbackChange: (value: string) => void;
@@ -93,7 +94,7 @@ export function OAuthFlowDialog(props: OAuthFlowDialogProps) {
       width={500}
       className={props.sponsor ? `${styles.dialog} ${styles.sponsorDialog}` : styles.dialog}
       title={<DialogTitle {...heading} />}
-      footer={view === 'flow' ? <FlowStatusBar {...props} /> : undefined}
+      footer={view === 'flow' && !state.jwtSubmitting ? <FlowStatusBar {...props} /> : undefined}
     >
       <div className={styles.view} key={view}>
         {view === 'success' ? <SuccessView {...props} /> : <FlowBody {...props} view={view} />}
@@ -134,6 +135,7 @@ function FlowBody(props: OAuthFlowDialogProps & { view: Exclude<FlowView, 'succe
   // SMS 提供商（Loomy）的两步表单就是主界面：idle 也要直接渲染，不能停在
   // "开始登录"按钮上（后端没有 URL 流程可启动）。
   if (props.sms) return <SmsBody {...props} />;
+  if (state.jwtSubmitting) return <p role="status">{text('jwt_waiting')}</p>;
 
   if (view !== 'flow') {
     return (
@@ -144,11 +146,17 @@ function FlowBody(props: OAuthFlowDialogProps & { view: Exclude<FlowView, 'succe
             {text('oauth_status_error')} {state.error || ''}
           </div>
         )}
-        <div>
-          <button type="button" className={styles.primary} onClick={onStart}>
-            {view === 'failed' ? t('auth_login.restart_login') : text('oauth_button')}
-          </button>
-        </div>
+        {props.onDevEcoLogin ? (
+          props.open && (
+            <DevEcoForm text={text} onStart={onStart} onLogin={props.onDevEcoLogin} />
+          )
+        ) : (
+          <div>
+            <button type="button" className={styles.primary} onClick={onStart}>
+              {view === 'failed' ? t('auth_login.restart_login') : text('oauth_button')}
+            </button>
+          </div>
+        )}
         {props.airjelly && <AirJellyForm airjelly={props.airjelly} />}
       </div>
     );
@@ -200,6 +208,56 @@ function FlowBody(props: OAuthFlowDialogProps & { view: Exclude<FlowView, 'succe
         </ol>
       )}
       {props.airjelly && <AirJellyForm airjelly={props.airjelly} />}
+    </div>
+  );
+}
+
+function DevEcoForm({
+  text,
+  onStart,
+  onLogin,
+}: Pick<OAuthFlowDialogProps, 'text' | 'onStart'> & { onLogin: (jwt: string) => void }) {
+  const [accepted, setAccepted] = useState(false);
+  const [jwt, setJwt] = useState('');
+  const jwtId = useId();
+  return (
+    <div className={styles.stack}>
+      <div className={styles.alert}>{text('risk')}</div>
+      <label className={styles.hint}>
+        <input
+          type="checkbox"
+          checked={accepted}
+          onChange={(event) => setAccepted(event.target.checked)}
+        />{' '}
+        {text('consent')}
+      </label>
+      <div>
+        <button type="button" className={styles.primary} disabled={!accepted} onClick={onStart}>
+          {text('oauth_button')}
+        </button>
+      </div>
+      <label className={styles.stepTitle} htmlFor={jwtId}>
+        {text('jwt_label')}
+      </label>
+      <input
+        id={jwtId}
+        className={`input ${styles.callbackInput}`}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        value={jwt}
+        onChange={(event) => setJwt(event.target.value)}
+      />
+      <div>
+        <button
+          type="button"
+          className={styles.secondary}
+          disabled={!accepted || !jwt.trim()}
+          onClick={() => onLogin(jwt)}
+        >
+          {text('jwt_submit')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -516,11 +574,10 @@ function AirJellyForm({ airjelly }: Pick<OAuthFlowDialogProps, 'airjelly'>) {
 
 function FlowStatusBar({ providerId, state, text, sms, onStart, onCancel }: OAuthFlowDialogProps) {
   const { t } = useTranslation();
-  const isDevin = providerId === 'devin';
   const failed = state.status === 'error';
   const generating = !failed && !state.url && !sms;
-  // Devin 会话在服务端可能仍挂着：必须先取消才能重开
-  const canCancel = (isDevin || providerId === 'xiaohuanxiong') && Boolean(state.state);
+  // Cancel the pending server session before starting another attempt.
+  const canCancel = supportsSessionCancel(providerId) && Boolean(state.state);
   const waitingLabel =
     state.qrStatus === 'logging'
       ? 'qr_scanned'

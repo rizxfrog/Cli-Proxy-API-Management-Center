@@ -40,6 +40,7 @@ export interface ProviderFlowState {
   code?: string;
   /** Loomy SMS flow: the send step is in flight. */
   smsBusy?: boolean;
+  jwtSubmitting?: boolean;
   /** AirJelly email/password flow: the account being signed in or registered. */
   email?: string;
   /** AirJelly email/password flow: the password typed for login or signup. */
@@ -61,6 +62,9 @@ interface UseOAuthFlowsOptions {
 
 const SUCCESS_RESET_DELAY_MS = 5000;
 const POLL_INTERVAL_MS = 3000;
+
+export const supportsSessionCancel = (provider: string) =>
+  provider === 'devin' || provider === 'xiaohuanxiong' || provider === 'deveco';
 
 const getAuthKey = (provider: string, suffix: string) =>
   `auth_login.${provider.replace('-', '_')}_${suffix}`;
@@ -202,6 +206,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       status: 'success',
       error: undefined,
       polling: false,
+      jwtSubmitting: false,
       cancelling: false,
       cancelError: undefined,
       callbackUrl: '',
@@ -235,7 +240,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
         ) {
           updateProviderState(provider, { url: res.url, qrStatus: res.qr_status });
         } else if (res.status === 'error') {
-          if (provider === 'devin' || provider === 'xiaohuanxiong') {
+          if (supportsSessionCancel(provider)) {
             // Expired, denied and cancelled states cannot accept another callback.
             attempt.invalidate();
             updateProviderState(provider, {
@@ -270,12 +275,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
 
   const cancelAuth = async (provider: string) => {
     const state = states[provider]?.state;
-    if (
-      (provider !== 'devin' && provider !== 'xiaohuanxiong') ||
-      !state ||
-      states[provider]?.cancelling
-    )
-      return;
+    if (!supportsSessionCancel(provider) || !state || states[provider]?.cancelling) return;
     // Replace the attempt before DELETE so late polls/callback submissions cannot
     // overwrite the cancellation result or a subsequent login.
     const attempt = attempts.current.begin(provider);
@@ -312,10 +312,28 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     startPolling(provider, state, attempt);
   };
 
+  const loginDevEco = async (jwt: string) => {
+    const provider = 'deveco';
+    const attempt = attempts.current.begin(provider);
+    updateProviderState(provider, { status: 'waiting', jwtSubmitting: true, error: undefined });
+    try {
+      const result = await oauthApi.loginDevEco(jwt, attempt.signal);
+      if (!attempt.isCurrent()) return;
+      if (result.status !== 'ok') throw new Error(providerText(provider, 'jwt_error'));
+      completeProviderAuth(provider);
+      notify(provider, providerText(provider, 'oauth_status_success'), 'success');
+    } catch (err: unknown) {
+      if (!attempt.isCurrent()) return;
+      const error = getErrorMessage(err);
+      updateProviderState(provider, { status: 'error', jwtSubmitting: false, error });
+      notify(provider, `${providerText(provider, 'oauth_status_error')} ${error}`, 'error');
+    }
+  };
+
   const startAuth = async (provider: string) => {
     // A network error can stop polling while the server is still waiting. Require
-    // explicit cancellation before replacing that Devin session.
-    if (provider === 'devin' && states[provider]?.state) return;
+    // explicit cancellation before replacing a pending local callback session.
+    if ((provider === 'devin' || provider === 'deveco') && states[provider]?.state) return;
     // Loomy has no URL-based start: its card runs the SMS steps instead.
     if (provider === 'loomy') {
       await sendLoomyCode(provider);
@@ -377,6 +395,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       }
       if (!res.state) {
         const message = t('auth_login.missing_state');
+        if (provider === 'deveco') throw new Error(message);
         updateProviderState(provider, {
           url: res.url,
           state: undefined,
@@ -743,6 +762,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     setCallbackInput,
     sendLoomyCode,
     submitLoomyCode,
+    loginDevEco,
     loginAirJellyPassword,
     signupAirJelly,
     verifyAirJellySignup,

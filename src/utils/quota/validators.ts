@@ -46,6 +46,10 @@ export function isCodeBuddyCnFile(file: AuthFileItem): boolean {
   return resolveAuthProvider(file) === 'codebuddy-cn';
 }
 
+export function isDevEcoFile(file: AuthFileItem): boolean {
+  return resolveAuthProvider(file) === 'deveco';
+}
+
 export function isCodeArtsFile(file: AuthFileItem): boolean {
   return resolveAuthProvider(file) === 'codearts';
 }
@@ -136,6 +140,7 @@ export const BUILT_IN_QUOTA_PROVIDERS: ReadonlySet<string> = new Set([
   'codebuddy-cn',
   'codebuddy-ai',
   'codearts',
+  'deveco',
   'qodercn',
   'minimax',
   'trae',

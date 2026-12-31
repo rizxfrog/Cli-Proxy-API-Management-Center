@@ -661,14 +661,14 @@ export function buildTimelineLane(input: TimelineLaneInput): TimelineLane {
     };
   }
 
-  if (provider === 'codebuddy-cn' || provider === 'codebuddy-ai' || provider === 'codearts') {
+  if (provider === 'codebuddy-cn' || provider === 'codebuddy-ai' || provider === 'deveco' || provider === 'codearts') {
     const rows = ((quota as { rows?: CodeBuddyRowLike[] }).rows ?? []).filter(
       (row) => typeof row.resetAtMs === 'number'
     );
     const chosen = pickLaneWindow(rows, maxPeriodHours);
     if (!chosen) return empty;
 
-    // CodeBuddy reports raw counts; remaining is derived.
+    // These providers report raw counts; remaining is derived.
     const remainingOf = (row: CodeBuddyRowLike) =>
       row.total > 0
         ? clampPercent(Math.round(((row.total - row.used) / row.total) * 100))
@@ -680,7 +680,7 @@ export function buildTimelineLane(input: TimelineLaneInput): TimelineLane {
       periodHours: chosen.periodHours ?? null,
       remaining: remainingOf(chosen),
       limits: rows
-        .map((row) => ({ label: row.label ?? '', remaining: remainingOf(row) }))
+        .map((row) => ({ label: row.label ?? row.labelKey ?? '', remaining: remainingOf(row) }))
         .filter((limit): limit is TimelineLimit => limit.remaining !== null),
     };
   }

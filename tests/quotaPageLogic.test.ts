@@ -89,6 +89,7 @@ describe('buildTabCounts', () => {
       'codebuddy-cn': 0,
       'codebuddy-ai': 0,
       codearts: 0,
+      deveco: 0,
       qodercn: 0,
       minimax: 0,
       trae: 0,
