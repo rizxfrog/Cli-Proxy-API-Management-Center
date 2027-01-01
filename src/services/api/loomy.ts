@@ -1,21 +1,4 @@
-/**
- * Loomy (讯飞 Loomy) phone SMS login and quota APIs.
- *
- * Loomy has no browser authorization page, so it does not use the shared
- * `oauth/auth-url` contract. Signing in is two explicit steps against the
- * backend's dedicated endpoints:
- *
- *   POST /loomy-sms-code  { phone }                    -> { msg_id }
- *   POST /loomy-login     { phone, code, msg_id }      -> saves the auth file
- *
- * The verification code and the returned session never leave the backend: the
- * login response carries only the credential id, so no credential is rendered
- * by the panel.
- *
- * The quota read returns the two points pools separately. Loomy's daily
- * allowance does not refill after consumption, and the read endpoint does not
- * report the daily cap at all — an absent field means unknown, never zero.
- */
+/** Loomy SMS login, points wallets and explicit website check-in. */
 
 import { apiClient } from './client';
 import { isRecord } from '@/utils/helpers';
@@ -37,10 +20,10 @@ export interface LoomyLoginResponse {
 
 export interface LoomyQuotaPayload {
   /** Permanent points balance. */
-  permanent: number;
+  permanent?: number;
   /** Daily allowance balance remaining today. */
-  daily: number;
-  /** Permanent + daily. */
+  daily?: number;
+  /** Sum of the reported wallets only. */
   total: number;
   /**
    * Daily allowance cap. Omitted when the read endpoint did not report one;
@@ -51,6 +34,9 @@ export interface LoomyQuotaPayload {
   daily_consumed?: number;
   /** Business day the daily pool belongs to (`YYYY-MM-DD`). */
   daily_cycle_date?: string;
+  daily_reset_at?: string;
+  observed_at?: string;
+  web_session_configured?: boolean;
 }
 
 const readNumber = (value: unknown): number | null => {
@@ -65,25 +51,23 @@ const readNumber = (value: unknown): number | null => {
 const readString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value : undefined;
 
-/**
- * Normalize the management quota response.
- *
- * `permanent` and `total` are the anchors: a payload without them carries no
- * usable balance and is rejected, so the card reports a read failure instead of
- * rendering a fabricated zero. The daily-window fields stay optional.
- */
+/** Either wallet can be absent. Never infer a missing balance from the total. */
 export function parseLoomyQuotaPayload(input: unknown): LoomyQuotaPayload | null {
   if (!isRecord(input)) return null;
   const permanent = readNumber(input.permanent);
-  const total = readNumber(input.total);
-  if (permanent === null || total === null) return null;
+  const daily = readNumber(input.daily);
+  if (permanent === null && daily === null) return null;
   return {
-    permanent,
-    daily: readNumber(input.daily) ?? 0,
-    total,
+    permanent: permanent ?? undefined,
+    daily: daily ?? undefined,
+    total: readNumber(input.total) ?? (permanent ?? 0) + (daily ?? 0),
     daily_quota: readNumber(input.daily_quota) ?? undefined,
     daily_consumed: readNumber(input.daily_consumed) ?? undefined,
     daily_cycle_date: readString(input.daily_cycle_date),
+    daily_reset_at: readString(input.daily_reset_at),
+    observed_at: readString(input.observed_at),
+    web_session_configured:
+      typeof input.web_session_configured === 'boolean' ? input.web_session_configured : undefined,
   };
 }
 
@@ -106,6 +90,35 @@ export const loomyApi = {
       { phone: phone.trim(), code: code.trim(), msg_id: msgId },
       { signal, timeout: 65_000 }
     ),
+
+  updateWebSession: async (authIndex: string, webSession: string) => {
+    const result = await apiClient.captureConnection().post<unknown>('/loomy-web-session', {
+      auth_index: authIndex,
+      web_session: webSession,
+    });
+    if (
+      !isRecord(result) ||
+      result.status !== 'ok' ||
+      result.web_session_configured !== Boolean(webSession)
+    ) {
+      throw new Error('invalid_web_session_response');
+    }
+  },
+
+  checkIn: async (authIndex: string): Promise<string> => {
+    const result = await apiClient.captureConnection().post<unknown>('/loomy-checkin', {
+      auth_index: authIndex,
+    });
+    if (
+      !isRecord(result) ||
+      result.status !== 'done' ||
+      typeof result.business_date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(result.business_date)
+    ) {
+      throw new Error('invalid_checkin_response');
+    }
+    return result.business_date;
+  },
 
   fetchQuota: async (authIndex: string): Promise<LoomyQuotaPayload> => {
     const response = await apiClient.get<unknown>('/loomy-quota', {

@@ -27,17 +27,15 @@ import {
 } from './providers';
 import styles from './OAuthPage.module.scss';
 
-/** 对话框焦点标识：Vertex 不是 OAuth 提供商，用保留 id 避免与提供商冲突。 */
+/** Vertex is not an OAuth provider, so use a reserved dialog identifier. */
 const VERTEX_DIALOG_ID = '__vertex__';
 const VERTEX_LABEL = 'Vertex AI';
 
 type DialogTarget = { kind: 'oauth'; id: string } | { kind: 'vertex' };
 
 /**
- * OAuth 登录：提供商画廊（一屏看全）+ 聚焦的授权对话框。
- *
- * 点磁贴即开始登录；对话框可随时关闭，授权在后台继续，磁贴副行实时反映进度。
- * 对话框关闭后保留最后一个目标，让退出动画期间内容不消失。
+ * The provider gallery shows background login progress even when the dialog is closed.
+ * Keep the last dialog target mounted for the exit transition.
  */
 export function OAuthPage() {
   const { t } = useTranslation();
@@ -57,7 +55,7 @@ export function OAuthPage() {
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [siwcOpen, setSiwcOpen] = useState(false);
-  // 每次打开换新 key 重新挂载（全新选择与会话）；关闭后保持挂载，让退出动画走完
+  // Remount with a fresh selection and session on every open.
   const [siwcKey, setSiwcKey] = useState(0);
   const openSiwc = () => {
     setSiwcKey((key) => key + 1);
@@ -83,6 +81,9 @@ export function OAuthPage() {
   const captionOf = (card: OAuthProviderCard) => {
     if (card.kind === 'plugin') return t('auth_login.method_plugin');
     if (card.flow === 'qrcode') return t('auth_login.xiaohuanxiong_qr_method');
+    if (card.id === 'loomy') {
+      return `${t('auth_login.method_sms')} · ${t('loomy_login_extra.wechat')} · JSON`;
+    }
     const method = t(
       card.flow === 'device'
         ? 'auth_login.method_device'
@@ -148,7 +149,7 @@ export function OAuthPage() {
   const providerCount = providerCards.length;
   const sponsorCards = providerCards.filter(isSponsor);
   const regularCards = providerCards.filter((card) => !isSponsor(card));
-  // 赞助商卡占级联的第 0 位，其余磁贴顺延
+  // Reserve the first animation slot for the sponsor card.
   const tileIndexOffset = sponsorCards.length > 0 ? 1 : 0;
 
   const sponsorSites: SponsorCardSite[] = sponsorCards.map((card) => {
@@ -191,7 +192,6 @@ export function OAuthPage() {
         addedCount={flows.addedCount}
       />
 
-      {/* 赞助商独占首行：一张品牌卡收拢两站入口，其余提供商在下方紧凑网格 */}
       {sponsorCards.length > 0 && (
         <SponsorCard
           title={KIMI_DISPLAY_NAME}
@@ -246,7 +246,11 @@ export function OAuthPage() {
                   code: flows.states[dialogCard.id]?.code ?? '',
                   msgId: flows.states[dialogCard.id]?.msgId,
                   sending: flows.states[dialogCard.id]?.smsBusy,
-                  busy: flows.states[dialogCard.id]?.polling,
+                  busy: flows.states[dialogCard.id]?.polling || flows.states[dialogCard.id]?.cancelling,
+                  onMethod: flows.selectLoomyMethod,
+                  onImport: flows.importLoomy,
+                  onScan: flows.startLoomyWeChat,
+                  onCancelScan: flows.cancelLoomyWeChat,
                   onPhoneChange: (value) => flows.setSmsPhone(dialogCard.id, value),
                   onCodeChange: (value) => flows.setSmsCode(dialogCard.id, value),
                   onSend: () => void flows.sendLoomyCode(dialogCard.id),

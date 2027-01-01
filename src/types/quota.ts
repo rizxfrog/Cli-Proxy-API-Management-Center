@@ -788,13 +788,7 @@ export interface XiaohuanxiongQuotaState {
   errorStatus?: number;
 }
 
-// Loomy quota: the account's two points pools.
-//
-// Loomy keeps a permanent pool and a daily allowance that does not refill after
-// consumption. `dailyQuota`/`dailyConsumed` are optional because the read-only
-// endpoint does not report the daily window at all; an absent value means
-// unknown and must never be rendered as zero. This snapshot is neither usage
-// accounting nor scheduler cooldown.
+// The two wallets are independently optional, even for a successful read.
 export interface LoomyQuotaState {
   status: 'idle' | 'loading' | 'success' | 'error';
   permanent?: number;
@@ -805,6 +799,9 @@ export interface LoomyQuotaState {
   /** Absent when the read endpoint did not report today's consumption. */
   dailyConsumed?: number;
   dailyCycleDate?: string;
+  dailyResetAtMs?: number;
+  observedAtMs?: number;
+  webSessionConfigured?: boolean;
   error?: string;
   errorStatus?: number;
 }

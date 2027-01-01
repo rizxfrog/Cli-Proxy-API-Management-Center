@@ -21,6 +21,7 @@ import { isQuotaRefreshDisabled, type QuotaFileEntry } from '../logic';
 import { useClaudeResetGrants } from '../providers/claude/ClaudeResetGrants';
 import { ClaudeResetGrantDetails } from '../providers/claude/ClaudeResetGrantDetails';
 import { hasClaudeUsageData } from '../providers/claude/data';
+import { LoomyActions } from '../providers/loomy/LoomyActions';
 import bodyStyles from './QuotaBody.module.scss';
 import styles from './QuotaCard.module.scss';
 
@@ -186,6 +187,15 @@ export function QuotaCard(props: QuotaCardProps) {
         )}
       </div>
 
+      {entry.type === 'loomy' && (
+        <LoomyActions
+          key={String(file.auth_index ?? file.authIndex)}
+          file={file}
+          quota={quota}
+          disabled={!canRefresh || loading || resetting}
+          onRefresh={onRefresh}
+        />
+      )}
       {status !== 'idle' && (
         <footer className={styles.actionRow}>
           {entry.type === 'claude' && (

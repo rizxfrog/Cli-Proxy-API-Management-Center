@@ -10,6 +10,7 @@
  * week, and no per-card percentage shows that.
  */
 
+import type { LoomyQuotaState } from '@/types';
 import { DAY_MS, HOUR_MS } from '@/utils/time/durations';
 import type { QuotaProviderType } from './providers/types';
 
@@ -418,6 +419,12 @@ export interface TimelineLaneInput {
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
 
+export function loomyDailyRemaining({ daily, dailyQuota }: LoomyQuotaState): number | null {
+  return daily !== undefined && dailyQuota !== undefined && dailyQuota > 0
+    ? clampPercent(Math.round((daily * 100) / dailyQuota))
+    : null;
+}
+
 /**
  * Build a lane for one credential.
  *
@@ -444,6 +451,17 @@ export function buildTimelineLane(input: TimelineLaneInput): TimelineLane {
   };
 
   if (!quota || quota.status !== 'success') return empty;
+
+  if (provider === 'loomy') {
+    const { daily, dailyResetAtMs } = quota as LoomyQuotaState;
+    if (dailyResetAtMs === undefined || daily === undefined) return empty;
+    return {
+      ...empty,
+      anchorMs: dailyResetAtMs,
+      periodHours: 24,
+      remaining: loomyDailyRemaining(quota as LoomyQuotaState),
+    };
+  }
 
   if (provider === 'claude' || provider === 'codex') {
     const windows = ((quota as { windows?: WindowLike[] }).windows ?? []).filter(

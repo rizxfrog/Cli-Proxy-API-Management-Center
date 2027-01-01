@@ -1,34 +1,13 @@
-/**
- * Loomy (讯飞 Loomy) quota data layer.
- * React-free / SCSS-free -- consumed directly by tests.
- *
- * Loomy reports two points pools and keeps them separate on purpose:
- *   - permanent points (`balance`), and
- *   - a daily allowance (`dailyBalance`) granted per business day that does not
- *     refill after consumption.
- *
- * The read endpoint reports neither the daily cap nor today's consumption, so
- * those stay optional here rather than defaulting to zero. This snapshot is
- * neither usage accounting nor scheduler cooldown: a points rejection cools the
- * credential, but a healthy balance does not prove the credential is routable.
- */
+/** Read-only wallet observations. A quota refresh never performs a check-in. */
 
 import type { TFunction } from 'i18next';
 import type { AuthFileItem, LoomyQuotaState } from '@/types';
 import { loomyApi, type LoomyQuotaPayload } from '@/services/api/loomy';
-import { isLoomyFile, isDisabledAuthFile } from '@/utils/quota';
+import { isLoomyFile, isDisabledAuthFile, parseIsoToMs } from '@/utils/quota';
 import { normalizeAuthIndex } from '@/utils/authIndex';
 import type { QuotaProviderData } from '../types';
 
-export type LoomyQuotaData = {
-  permanent: number;
-  daily: number;
-  total: number;
-  /** Absent when the read endpoint did not report the daily cap. */
-  dailyQuota?: number;
-  dailyConsumed?: number;
-  dailyCycleDate?: string;
-};
+export type LoomyQuotaData = Omit<LoomyQuotaState, 'status' | 'error' | 'errorStatus'>;
 
 /**
  * Map the management payload to the view model.
@@ -45,6 +24,9 @@ export function buildLoomyQuotaData(payload: LoomyQuotaPayload): LoomyQuotaData 
     ...(payload.daily_quota === undefined ? {} : { dailyQuota: payload.daily_quota }),
     ...(payload.daily_consumed === undefined ? {} : { dailyConsumed: payload.daily_consumed }),
     ...(payload.daily_cycle_date ? { dailyCycleDate: payload.daily_cycle_date } : {}),
+    dailyResetAtMs: parseIsoToMs(payload.daily_reset_at) ?? undefined,
+    observedAtMs: parseIsoToMs(payload.observed_at) ?? undefined,
+    webSessionConfigured: payload.web_session_configured,
   };
 }
 

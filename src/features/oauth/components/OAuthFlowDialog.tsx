@@ -1,5 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '@/components/ui/Modal';
 import { IconExternalLink, IconLoader2 } from '@/components/ui/icons';
@@ -7,6 +7,7 @@ import { callbackTextKey, supportsSessionCancel, type ProviderFlowState } from '
 import { resolveFlowView, splitAuthUrl, type FlowView } from '../flowView';
 import { BrandGlyph } from './BrandGlyph';
 import { CopyButton } from './CopyButton';
+import { LoomyMethods, type LoomyActions } from './LoomyMethods';
 import styles from './OAuthFlowDialog.module.scss';
 
 export interface DialogHeading {
@@ -29,13 +30,13 @@ export function DialogTitle({ title, caption, icon }: DialogHeading) {
   );
 }
 
-export interface SmsFlow {
+export interface SmsFlow extends LoomyActions {
   phone: string;
   code: string;
   msgId?: string;
-  /** 发送验证码请求进行中。 */
+  /** An SMS request is in flight. */
   sending?: boolean;
-  /** 登录提交进行中。 */
+  /** Login or cancellation in progress. */
   busy?: boolean;
   onPhoneChange: (value: string) => void;
   onCodeChange: (value: string) => void;
@@ -47,9 +48,9 @@ export interface AirJellyFlow {
   email: string;
   password: string;
   signupCode: string;
-  /** 邮箱注册已提交，等待验证码确认。 */
+  /** Email signup is awaiting code verification. */
   signupPending?: boolean;
-  /** 邮箱/密码登录或注册请求进行中。 */
+  /** Email login or signup is in progress. */
   busy?: boolean;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
@@ -65,14 +66,14 @@ export interface OAuthFlowDialogProps {
   providerId: string;
   heading: DialogHeading;
   state: ProviderFlowState;
-  /** 提供商专属文案：`auth_login.<id>_<suffix>` 或插件模板。 */
+  /** Provider-specific `auth_login.<id>_<suffix>` or plugin template. */
   text: (suffix: string) => string;
   supportsCallback: boolean;
-  /** 赞助商：品牌蓝主按钮 + 提示行里的注册链接。 */
+  /** Branded primary button and sign-up link. */
   sponsor?: { url: string; label: string };
-  /** Loomy 专属：手机号 + 短信验证码两步流程，替代 URL/回调步骤。 */
+  /** Loomy uses SMS, WeChat or session import instead of a URL callback. */
   sms?: SmsFlow;
-  /** AirJelly 专属：Google OAuth 步骤之外的邮箱/密码登录与注册表单。 */
+  /** AirJelly email login and signup alongside Google OAuth. */
   airjelly?: AirJellyFlow;
   onDevEcoLogin?: (jwt: string) => void;
   onStart: () => void;
@@ -94,7 +95,11 @@ export function OAuthFlowDialog(props: OAuthFlowDialogProps) {
       width={500}
       className={props.sponsor ? `${styles.dialog} ${styles.sponsorDialog}` : styles.dialog}
       title={<DialogTitle {...heading} />}
-      footer={view === 'flow' && !state.jwtSubmitting ? <FlowStatusBar {...props} /> : undefined}
+      footer={
+        view === 'flow' && !state.jwtSubmitting && (!state.loomyMethod || state.loomyMethod === 'sms')
+          ? <FlowStatusBar {...props} />
+          : undefined
+      }
     >
       <div className={styles.view} key={view}>
         {view === 'success' ? <SuccessView {...props} /> : <FlowBody {...props} view={view} />}
@@ -132,9 +137,14 @@ function FlowBody(props: OAuthFlowDialogProps & { view: Exclude<FlowView, 'succe
   const { view, providerId, state, text, onStart } = props;
   const isDevin = providerId === 'devin';
 
-  // SMS 提供商（Loomy）的两步表单就是主界面：idle 也要直接渲染，不能停在
-  // "开始登录"按钮上（后端没有 URL 流程可启动）。
-  if (props.sms) return <SmsBody {...props} />;
+  // Unmount credential inputs when the dialog closes, without stopping background work.
+  if (props.sms) {
+    return props.open ? (
+      <LoomyMethods state={state} {...props.sms}>
+        <SmsBody {...props} />
+      </LoomyMethods>
+    ) : null;
+  }
   if (state.jwtSubmitting) return <p role="status">{text('jwt_waiting')}</p>;
 
   if (view !== 'flow') {
@@ -408,15 +418,24 @@ function SmsBody(props: OAuthFlowDialogProps) {
   const { state, text, sms } = props;
   const phoneId = useId();
   const codeId = useId();
+  const [remaining, setRemaining] = useState(0);
+  useEffect(() => {
+    const deadline = state.resendAt;
+    if (!deadline) return;
+    const update = () => {
+      const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(seconds);
+      if (!seconds) window.clearInterval(timer);
+    };
+    const timer = window.setInterval(update, 1000);
+    update();
+    return () => window.clearInterval(timer);
+  }, [state.resendAt]);
   if (!sms) return null;
+  const sent = sms.msgId || state.bindSent;
   return (
     <div className={styles.stack}>
-      <ProviderHint text={text} />
-      {state.status === 'error' && (
-        <div className={styles.alert} role="alert">
-          {text('oauth_status_error')} {state.error || ''}
-        </div>
-      )}
+      {!state.wechatStep && <ProviderHint text={text} />}
       <ol className={styles.steps}>
         <Step title={text('phone_label')} titleFor={phoneId}>
           <p className={styles.stepHint}>{text('phone_hint')}</p>
@@ -436,16 +455,17 @@ function SmsBody(props: OAuthFlowDialogProps) {
               type="button"
               className={styles.primary}
               onClick={sms.onSend}
-              disabled={sms.sending || sms.busy}
+              disabled={sms.sending || sms.busy || remaining > 0 || !sms.phone.trim()}
             >
               {sms.sending && (
                 <IconLoader2 size={14} className={styles.spinning} aria-hidden="true" />
               )}
-              {sms.msgId ? text('resend_code') : text('send_code')}
+              {sent ? text('resend_code') : text('send_code')}
+              {remaining > 0 && ` (${remaining})`}
             </button>
           </div>
         </Step>
-        {sms.msgId && (
+        {sent && (
           <Step title={text('code_label')} titleFor={codeId}>
             <p className={styles.stepHint}>{text('code_hint')}</p>
             <input
@@ -457,14 +477,14 @@ function SmsBody(props: OAuthFlowDialogProps) {
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={8}
-              disabled={sms.busy}
+              disabled={sms.busy || sms.sending}
             />
             <div>
               <button
                 type="button"
                 className={styles.secondary}
                 onClick={sms.onSubmit}
-                disabled={sms.busy}
+                disabled={sms.busy || sms.sending || !sms.code.trim()}
               >
                 {sms.busy && (
                   <IconLoader2 size={14} className={styles.spinning} aria-hidden="true" />
@@ -479,7 +499,6 @@ function SmsBody(props: OAuthFlowDialogProps) {
   );
 }
 
-/** AirJelly 邮箱/密码登录与注册表单，附在 Google OAuth 步骤之后。 */
 function AirJellyForm({ airjelly }: Pick<OAuthFlowDialogProps, 'airjelly'>) {
   const { t } = useTranslation();
   const emailId = useId();
@@ -624,7 +643,7 @@ function FlowStatusBar({ providerId, state, text, sms, onStart, onCancel }: OAut
   );
 }
 
-function SuccessView({ text, onStart, onViewAuthFiles }: OAuthFlowDialogProps) {
+function SuccessView({ text, state, onStart, onViewAuthFiles }: OAuthFlowDialogProps) {
   const { t } = useTranslation();
   return (
     <div className={styles.result} role="status">
@@ -633,7 +652,11 @@ function SuccessView({ text, onStart, onViewAuthFiles }: OAuthFlowDialogProps) {
         <path className={styles.successCheck} d="M16 27l7 7 14-15" />
       </svg>
       <div className={styles.resultTitle}>{text('oauth_status_success')}</div>
-      <p className={styles.resultHint}>{t('auth_login.success_saved_hint')}</p>
+      <p className={styles.resultHint}>
+        {state.importResult
+          ? t('loomy_login_extra.summary', { imported: state.importResult.imported, failed: 0 })
+          : t('auth_login.success_saved_hint')}
+      </p>
       <div className={styles.resultActions}>
         <button type="button" className={styles.secondary} onClick={onViewAuthFiles}>
           {t('auth_login.view_auth_files')}

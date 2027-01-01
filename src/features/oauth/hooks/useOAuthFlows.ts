@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { airJellyApi, loomyApi, oauthApi, pluginsApi } from '@/services/api';
+import { loomyLoginApi, type LoomyImportResult } from '@/services/api/loomyLogin';
+import { pollLoomyWeChat } from '../loomyWeChat';
 import { getErrorMessage, isRecord } from '@/utils/helpers';
 import { notifyAuthFilesChanged } from '@/features/authFiles/authFilesEvents';
 import { createOAuthAttempts, type OAuthAttempt } from '../oauthAttempts';
@@ -27,9 +29,9 @@ export interface ProviderFlowState {
   callbackSubmitting?: boolean;
   callbackStatus?: 'success' | 'error';
   callbackError?: string;
-  /** 本地校验失败（未提交到后端），内联展示在输入框下。 */
+  /** Local validation failure shown below the input before submission. */
   callbackValidation?: string;
-  /** TRAE 回环回调需要回传的设备标识（startAuth 返回）。 */
+  /** Device identifiers from startAuth required for the TRAE loopback callback. */
   machineId?: string;
   deviceId?: string;
   /** Loomy SMS flow: the phone number the code was sent to. */
@@ -40,6 +42,11 @@ export interface ProviderFlowState {
   code?: string;
   /** Loomy SMS flow: the send step is in flight. */
   smsBusy?: boolean;
+  loomyMethod?: 'sms' | 'wechat' | 'import';
+  importResult?: LoomyImportResult;
+  wechatStep?: 'waiting' | 'scanned' | 'bind';
+  bindSent?: boolean;
+  resendAt?: number;
   jwtSubmitting?: boolean;
   /** AirJelly email/password flow: the account being signed in or registered. */
   email?: string;
@@ -54,8 +61,8 @@ export interface ProviderFlowState {
 interface UseOAuthFlowsOptions {
   providerCards: OAuthProviderCard[];
   /**
-   * 该提供商的对话框是否正开着。开着时结果已在对话框内联展示，不再重复弹 toast；
-   * 成功态也会保留到对话框关闭，而不是 5 秒后自动清空。
+   * Open dialogs display results inline without a duplicate toast and retain
+   * successful logins until dismissal.
    */
   isFocused: (provider: string) => boolean;
 }
@@ -107,7 +114,7 @@ function getErrorStatus(error: unknown): number | undefined {
   return typeof error.status === 'number' ? error.status : undefined;
 }
 
-/** 已启用且声明 OAuth 能力的插件 → 追加到内置提供商之后。 */
+/** Append enabled OAuth-capable plugins to the built-in providers. */
 export function usePluginOAuthProviders(apiBase: string) {
   const [pluginProviders, setPluginProviders] = useState<PluginOAuthProviderCard[]>([]);
 
@@ -131,14 +138,14 @@ export function usePluginOAuthProviders(apiBase: string) {
 }
 
 /**
- * 每个提供商一条独立的登录尝试（attempt）：开始 → 轮询状态 → 成功/失败，
- * 可选的手动回调提交与 Devin 会话取消。尝试失效后，已发出的请求落地也不再写状态。
+ * Each provider owns an independent attempt. Once invalidated, requests
+ * already in flight must not update state.
  */
 export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions) {
   const { t } = useTranslation();
   const { showNotification } = useNotificationStore();
   const [states, setStates] = useState<Record<string, ProviderFlowState>>({});
-  /** 本次会话新增的凭证数（含 Vertex 导入），换连接时归零。 */
+  /** Credentials added on this connection, including imports. */
   const [addedCount, setAddedCount] = useState(0);
   const recordCredentialAdded = useCallback(() => setAddedCount((count) => count + 1), []);
   const attempts = useRef(
@@ -179,7 +186,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       : t(getAuthKey(provider, suffix));
   };
 
-  /** 对话框没开时，toast 是唯一的结果反馈。 */
+  /** A toast is the only result feedback when the dialog is closed. */
   const notify = (provider: string, message: string, type: 'success' | 'error' | 'warning') => {
     if (!isFocused(provider)) showNotification(message, type);
   };
@@ -196,10 +203,10 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     setStates((prev) => ({ ...prev, [provider]: {} }));
   };
 
-  const completeProviderAuth = (provider: string) => {
+  const completeProviderAuth = (provider: string, importResult?: LoomyImportResult) => {
     const resetAttempt = attempts.current.begin(provider);
     notifyAuthFilesChanged();
-    recordCredentialAdded();
+    setAddedCount((count) => count + (importResult?.imported ?? 1));
     updateProviderState(provider, {
       url: undefined,
       state: undefined,
@@ -218,8 +225,15 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       password: undefined,
       signupCode: undefined,
       signupPending: undefined,
+      phone: undefined,
+      code: undefined,
+      msgId: undefined,
+      wechatStep: undefined,
+      bindSent: undefined,
+      resendAt: undefined,
+      importResult,
     });
-    // 后台完成时磁贴短暂显示「已添加」；对话框开着则保留成功页，关闭时再清。
+    // Keep the success page until dismissal, but clear background successes automatically.
     resetAttempt.schedule(() => {
       if (!isFocused(provider)) resetProviderAttempt(provider);
     }, SUCCESS_RESET_DELAY_MS);
@@ -334,9 +348,9 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     // A network error can stop polling while the server is still waiting. Require
     // explicit cancellation before replacing a pending local callback session.
     if ((provider === 'devin' || provider === 'deveco') && states[provider]?.state) return;
-    // Loomy has no URL-based start: its card runs the SMS steps instead.
+    // Another Loomy login must never resend the previous account's code.
     if (provider === 'loomy') {
-      await sendLoomyCode(provider);
+      resetProviderAttempt(provider);
       return;
     }
     // AirJelly starts its Google OAuth session on a dedicated endpoint and is
@@ -547,12 +561,106 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     }
   };
 
+  const selectLoomyMethod = (loomyMethod: NonNullable<ProviderFlowState['loomyMethod']>) => {
+    resetProviderAttempt('loomy');
+    updateProviderState('loomy', { loomyMethod });
+  };
+
+  const importLoomy = async (source: string | File) => {
+    const provider = 'loomy';
+    const attempt = attempts.current.begin(provider);
+    updateProviderState(provider, {
+      status: 'waiting', polling: true, error: undefined, importResult: undefined,
+    });
+    try {
+      if (typeof source !== 'string' && source.size > 1024 * 1024) {
+        throw new Error(t('loomy_login_extra.too_large'));
+      }
+      const input = typeof source === 'string' ? source : await source.text();
+      if (!attempt.isCurrent()) return;
+      const result = await loomyLoginApi.importSessions(input.trim(), attempt.signal);
+      if (!attempt.isCurrent()) return;
+      const message = t('loomy_login_extra.summary', {
+        imported: result.imported, failed: result.failed,
+      });
+      if (result.failed) {
+        if (result.imported) {
+          notifyAuthFilesChanged();
+          setAddedCount((count) => count + result.imported);
+        }
+        // Keep row errors available even when the dialog was closed during import.
+        updateProviderState(provider, { status: 'error', polling: false, importResult: result });
+        notify(provider, message, result.imported ? 'warning' : 'error');
+      } else {
+        completeProviderAuth(provider, result);
+        notify(provider, message, 'success');
+      }
+    } catch (err) {
+      if (!attempt.isCurrent()) return;
+      const error = getErrorMessage(err);
+      updateProviderState(provider, { status: 'error', polling: false, error });
+      notify(provider, error, 'error');
+    }
+  };
+
+  const wechatError = (err: unknown) => {
+    const expired = getErrorStatus(err) === 410;
+    const error = expired ? t('loomy_login_extra.expired') : getErrorMessage(err);
+    updateProviderState('loomy', {
+      status: 'error', polling: false, smsBusy: false, cancelling: false, error,
+      ...(expired && { state: undefined, url: undefined, wechatStep: undefined, code: '', bindSent: false }),
+    });
+    notify('loomy', error, 'error');
+  };
+
+  const startLoomyWeChat = async () => {
+    const provider = 'loomy';
+    const attempt = attempts.current.begin(provider);
+    updateProviderState(provider, { status: 'waiting', polling: true, error: undefined });
+    try {
+      const { state, qr_image } = await loomyLoginApi.start(attempt.signal);
+      if (!attempt.isCurrent()) return;
+      updateProviderState(provider, { state, url: qr_image, wechatStep: 'waiting' });
+      pollLoomyWeChat(attempt, state, loomyLoginApi.poll, (status) => {
+        if (status === 'ok') {
+          completeProviderAuth(provider);
+          notify(provider, providerText(provider, 'oauth_status_success'), 'success');
+        } else if (status === 'expired') {
+          wechatError({ status: 410 });
+        } else if (status === 'cancelled') {
+          selectLoomyMethod('wechat');
+        } else if (status === 'bind') {
+          updateProviderState(provider, { wechatStep: 'bind', url: undefined, polling: false });
+          notify(provider, t('loomy_login_extra.bind'), 'warning');
+        } else {
+          updateProviderState(provider, { wechatStep: status });
+        }
+      }, wechatError);
+    } catch (err) {
+      if (attempt.isCurrent()) wechatError(err);
+    }
+  };
+
+  const cancelLoomyWeChat = async () => {
+    const state = states.loomy?.state;
+    if (!state) return;
+    const attempt = attempts.current.begin('loomy');
+    updateProviderState('loomy', { cancelling: true, smsBusy: false, error: undefined });
+    try {
+      await loomyLoginApi.cancel(state, attempt.signal);
+      if (attempt.isCurrent()) selectLoomyMethod('wechat');
+    } catch (err) {
+      if (attempt.isCurrent()) wechatError(err);
+    }
+  };
+
   /**
    * Loomy step 1: request an SMS code. The response carries only a msg_id, which
    * the login step must echo back; nothing here is a credential.
    */
   const sendLoomyCode = async (provider: string) => {
     const phoneValue = (states[provider]?.phone || '').trim();
+    if ((states[provider]?.resendAt ?? 0) > Date.now()) return;
     if (!phoneValue) {
       notify(provider, t('auth_login.loomy_missing_phone'), 'warning');
       return;
@@ -566,16 +674,25 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       code: '',
     });
     try {
+      const binding = states[provider];
+      if (binding?.wechatStep === 'bind' && binding.state) {
+        await loomyLoginApi.send(binding.state, phoneValue, attempt.signal);
+        if (attempt.isCurrent()) {
+          updateProviderState(provider, { smsBusy: false, bindSent: true, resendAt: Date.now() + 60_000 });
+        }
+        return;
+      }
       const res = await loomyApi.requestSMSCode(phoneValue, attempt.signal);
       if (!attempt.isCurrent()) return;
       updateProviderState(provider, { smsBusy: false, msgId: res.msg_id });
     } catch (err: unknown) {
       if (!attempt.isCurrent()) return;
       const message = getErrorMessage(err);
+      if (states[provider]?.wechatStep === 'bind') return wechatError(err);
       updateProviderState(provider, { smsBusy: false, status: 'error', error: message });
       notify(
         provider,
-        `${t('auth_login.loomy_start_error')}${message ? ` ${message}` : ''}`,
+        `${t('auth_login.loomy_oauth_start_error')}${message ? ` ${message}` : ''}`,
         'error'
       );
     }
@@ -590,7 +707,8 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     const phoneValue = (flowState?.phone || '').trim();
     const codeValue = (flowState?.code || '').trim();
     const msgIdValue = (flowState?.msgId || '').trim();
-    if (!msgIdValue) {
+    const bindingState = flowState?.bindSent ? flowState.state : undefined;
+    if (!msgIdValue && !bindingState) {
       notify(provider, t('auth_login.loomy_missing_phone'), 'warning');
       return;
     }
@@ -601,13 +719,18 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     const attempt = attempts.current.begin(provider);
     updateProviderState(provider, { polling: true, status: 'waiting', error: undefined });
     try {
-      await loomyApi.login(phoneValue, codeValue, msgIdValue, attempt.signal);
+      if (bindingState) {
+        await loomyLoginApi.verify(bindingState, codeValue, attempt.signal);
+      } else {
+        await loomyApi.login(phoneValue, codeValue, msgIdValue, attempt.signal);
+      }
       if (!attempt.isCurrent()) return;
       completeProviderAuth(provider);
       notify(provider, t('auth_login.loomy_oauth_status_success'), 'success');
     } catch (err: unknown) {
       if (!attempt.isCurrent()) return;
       const message = getErrorMessage(err);
+      if (bindingState) return wechatError(err);
       updateProviderState(provider, { polling: false, status: 'error', error: message });
       notify(
         provider,
@@ -617,9 +740,9 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     }
   };
 
-  /** Loomy 手机号输入（非回调值，但共用回调输入的状态清理语义）。 */
+  // Never submit a code for a phone number that has since changed.
   const setSmsPhone = (provider: string, value: string) => {
-    updateProviderState(provider, { phone: value });
+    updateProviderState(provider, { phone: value, msgId: undefined, bindSent: false, code: '' });
   };
 
   const setSmsCode = (provider: string, value: string) => {
@@ -746,7 +869,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     updateProviderState(provider, { signupCode: value });
   };
 
-  /** 关闭对话框时收起成功页，磁贴回到可再次登录的初始态。 */
+  /** Reset successful logins on dismissal so the tile can start another attempt. */
   const dismissSuccess = (provider: string) => {
     if (states[provider]?.status === 'success') resetProviderAttempt(provider);
   };
@@ -760,6 +883,10 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
     cancelAuth,
     submitCallback,
     setCallbackInput,
+    selectLoomyMethod,
+    importLoomy,
+    startLoomyWeChat,
+    cancelLoomyWeChat,
     sendLoomyCode,
     submitLoomyCode,
     loginDevEco,

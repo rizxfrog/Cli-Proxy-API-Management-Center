@@ -1,76 +1,69 @@
-/**
- * Loomy (讯飞 Loomy) quota render body: the two points pools side by side.
- *
- * Loomy's permanent pool and daily allowance are independent: the daily pool is
- * granted per business day and does not refill after consumption, so a single
- * "remaining" figure would hide which pool the next request draws from. No reset
- * countdown is rendered: the read endpoint does not report a reset time, and the
- * card must not invent one.
- *
- * When the read endpoint did not report the daily cap or today's consumption,
- * those rows are omitted rather than shown as zero.
- */
-
 import { useTranslation } from 'react-i18next';
+import { useNow } from '@/hooks/useNow';
 import type { LoomyQuotaState } from '@/types';
+import { buildResetDisplay } from '@/utils/quota';
+import { QuotaMeter } from '../../components/QuotaMeter';
+import { QuotaResetLabel } from '../../components/QuotaResetLabel';
+import { loomyDailyRemaining } from '../../quotaTimelineModel';
 import type { QuotaBodyProps } from '../../types';
 
+const beijingTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai',
+  dateStyle: 'short',
+  timeStyle: 'short',
+});
+
 export function LoomyQuotaBody({ quota, classes }: QuotaBodyProps<LoomyQuotaState>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow(quota.dailyResetAtMs !== undefined);
   if (quota.status !== 'success') {
     return <div className={classes.quotaMessage}>{t('loomy_quota.empty_data')}</div>;
   }
 
-  const permanent = quota.permanent ?? 0;
-  const daily = quota.daily ?? 0;
-  const total = quota.total ?? permanent + daily;
-  const points = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const row = (label: string, value?: number, percent: number | null = null) => (
+    <div className={classes.quotaRow}>
+      <div className={classes.quotaRowHeader}>
+        <span className={classes.quotaModel} title={label}>
+          {label}
+        </span>
+        <div className={classes.quotaMeta}>
+          {percent !== null && <span className={classes.quotaPercent}>{percent}%</span>}
+          <span className={classes.quotaAmount}>
+            {value === undefined ? t('loomy_quota.unknown') : value.toLocaleString(i18n.language)}
+          </span>
+        </div>
+      </div>
+      {percent !== null && <QuotaMeter percent={percent} classes={classes} index={0} />}
+    </div>
+  );
+  const reset =
+    quota.dailyResetAtMs === undefined
+      ? null
+      : buildResetDisplay(
+          t('loomy_quota.daily_reset', { time: beijingTime.format(quota.dailyResetAtMs) }),
+          quota.dailyResetAtMs,
+          now,
+          i18n.language
+        );
 
   return (
     <>
-      <div className={classes.quotaRow}>
-        <div className={classes.quotaRowHeader}>
-          <span className={classes.quotaModel}>{t('loomy_quota.total_row')}</span>
-          <div className={classes.quotaMeta}>
-            <span className={classes.quotaAmount}>{points(total)}</span>
-          </div>
-        </div>
-      </div>
-      <div className={classes.quotaRow}>
-        <div className={classes.quotaRowHeader}>
-          <span className={classes.quotaModel}>{t('loomy_quota.permanent_row')}</span>
-          <div className={classes.quotaMeta}>
-            <span className={classes.quotaAmount}>{points(permanent)}</span>
-          </div>
-        </div>
-      </div>
-      <div className={classes.quotaRow}>
-        <div className={classes.quotaRowHeader}>
-          <span className={classes.quotaModel}>{t('loomy_quota.daily_row')}</span>
-          <div className={classes.quotaMeta}>
-            <span className={classes.quotaAmount}>
-              {quota.dailyQuota !== undefined
-                ? `${points(daily)} / ${points(quota.dailyQuota)}`
-                : points(daily)}
-            </span>
-          </div>
-        </div>
-      </div>
-      {quota.dailyConsumed !== undefined && (
-        <div className={classes.quotaRow}>
-          <div className={classes.quotaRowHeader}>
-            <span className={classes.quotaModel}>{t('loomy_quota.daily_consumed_row')}</span>
-            <div className={classes.quotaMeta}>
-              <span className={classes.quotaAmount}>{points(quota.dailyConsumed)}</span>
-            </div>
-          </div>
+      {row(t('loomy_quota.total_row'), quota.total)}
+      {row(t('loomy_quota.permanent_row'), quota.permanent)}
+      {row(t('loomy_quota.daily_row'), quota.daily, loomyDailyRemaining(quota))}
+      {row(t('loomy_quota.daily_consumed_row'), quota.dailyConsumed)}
+      {row(t('loomy_quota.daily_limit'), quota.dailyQuota)}
+      {reset && (
+        <div className={classes.quotaMessage}>
+          <QuotaResetLabel display={reset} classes={classes} />
         </div>
       )}
-      <div className={classes.quotaRow}>
-        <div className={classes.quotaRowHeader}>
-          <span className={classes.quotaMessage}>{t('loomy_quota.daily_hint')}</span>
+      {quota.observedAtMs !== undefined && (
+        <div className={classes.quotaMessage}>
+          {t('loomy_quota.observed', { time: beijingTime.format(quota.observedAtMs) })}
         </div>
-      </div>
+      )}
+      <div className={classes.quotaMessage}>{t('loomy_quota.daily_hint')}</div>
     </>
   );
 }
