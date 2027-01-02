@@ -17,9 +17,14 @@ import { AutoCheckinPage } from '@/features/autoCheckin/AutoCheckinPage';
 import { ScheduledTasksPage } from '@/features/scheduledTasks/ScheduledTasksPage';
 import { LogsPage } from '@/features/logs/LogsPage';
 import { SystemPage } from '@/pages/SystemPage';
+import { apiClient } from '@/services/api/client';
 import { useAuthStore } from '@/stores';
 
-const createMainRoutes = (supportsPlugin: boolean, supportsBun: boolean) => [
+const createMainRoutes = (
+  supportsPlugin: boolean,
+  supportsBun: boolean | undefined,
+  session: string
+) => [
   { path: '/', element: <DashboardPage /> },
   { path: '/dashboard', element: <DashboardPage /> },
   { path: '/settings', element: <Navigate to="/config" replace /> },
@@ -36,18 +41,25 @@ const createMainRoutes = (supportsPlugin: boolean, supportsBun: boolean) => [
   { path: '/web-login', element: <WebLoginPage /> },
   { path: '/routing', element: <RoutingPage /> },
   { path: '/quota', element: <QuotaPage /> },
-  ...(supportsPlugin
+  supportsPlugin
+    ? { path: '/plugin-pages/:pluginId/:menuIndex', element: <PluginResourcePage /> }
+    : { path: '/plugin-pages/*', element: <Navigate to="/" replace /> },
+  // Keep deep links in place until the Bun probe has finished. Only the native ABI gets pages.
+  ...(supportsPlugin || supportsBun
     ? [
-        { path: '/plugin-pages/:pluginId/:menuIndex', element: <PluginResourcePage /> },
-        { path: '/plugins', element: <PluginsPage /> },
-        { path: '/plugin-store', element: <PluginStorePage /> },
+        { path: '/plugins', element: <PluginsPage key={session} /> },
+        {
+          path: '/plugin-store',
+          element: <PluginStorePage key={session} supportsBun={supportsBun === true} />,
+        },
         { path: '/plugins/*', element: <Navigate to="/plugins" replace /> },
       ]
     : [
-        { path: '/plugin-pages/*', element: <Navigate to="/" replace /> },
-        ...(supportsBun ? [{ path: '/plugins', element: <PluginsPage /> }] : []),
-        { path: '/plugins/*', element: <Navigate to="/" replace /> },
-        { path: '/plugin-store', element: <Navigate to="/" replace /> },
+        { path: '/plugins/*', element: supportsBun === false ? <Navigate to="/" replace /> : null },
+        {
+          path: '/plugin-store',
+          element: supportsBun === false ? <Navigate to="/" replace /> : null,
+        },
       ]),
   { path: '/config', element: <ConfigPage /> },
   { path: '/auto-checkin', element: <AutoCheckinPage /> },
@@ -59,11 +71,15 @@ const createMainRoutes = (supportsPlugin: boolean, supportsBun: boolean) => [
 
 export function MainRoutes({
   location,
-  supportsBun = false,
+  supportsBun,
 }: {
   location?: Location;
   supportsBun?: boolean;
 }) {
   const supportsPlugin = useAuthStore((state) => state.supportsPlugin);
-  return useRoutes(createMainRoutes(supportsPlugin, supportsBun), location);
+  const session = useAuthStore(
+    (state) =>
+      `${apiClient.getConnectionRevision()}:${state.connectionStatus}:${state.supportsPlugin}`
+  );
+  return useRoutes(createMainRoutes(supportsPlugin, supportsBun, session), location);
 }

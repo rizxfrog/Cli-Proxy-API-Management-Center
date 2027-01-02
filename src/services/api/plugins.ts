@@ -1,5 +1,16 @@
 import { apiClient } from './client';
 import { getConfigValue, guardConfigConnection } from './configValue';
+import {
+  normalizeMagpieCatalog,
+  normalizeMagpieInstallation,
+  normalizeMagpieInstallations,
+  normalizeMagpiePlan,
+  storeID,
+  type MagpieInstallation,
+  type MagpiePlan,
+  type MagpieRequest,
+  type MagpieStoreApi,
+} from './magpieStore';
 import { isRecord } from '@/utils/helpers';
 import {
   isManagementOAuthProviderKey,
@@ -147,7 +158,7 @@ const normalizePluginEntry = (value: unknown): PluginListEntry | null => {
   const configFields = normalizeConfigFields(value.config_fields);
   const supportsOAuth = asBoolean(value.supports_oauth);
   const oauthProvider = normalizePluginOAuthProvider(value.oauth_provider);
-  // 旧后端只发单数 `oauth_provider`，单数字段原样保留，既有消费方行为不变。
+  // Older servers only return oauth_provider. Preserve it for consumers of the singular field.
   const oauthProviders = normalizePluginOAuthProviders(value.oauth_providers);
   const oauthProviderEntries = normalizePluginOAuthProviderEntries(
     value.oauth_provider_entries,
@@ -317,7 +328,9 @@ export interface PluginStoreInstallOptions {
 
 export const pluginsApi = {
   async list(): Promise<PluginListResponse> {
+    const current = guardConfigConnection();
     const data = await apiClient.get('/plugins');
+    current();
     return normalizePluginList(data);
   },
 
@@ -352,7 +365,9 @@ export const pluginsApi = {
 
 export const pluginStoreApi = {
   async list(): Promise<PluginStoreResponse> {
+    const current = guardConfigConnection();
     const data = await apiClient.get('/plugins/store');
+    current();
     return normalizeStoreList(data);
   },
 
@@ -367,7 +382,78 @@ export const pluginStoreApi = {
     if (sourceId) params.set('source', sourceId);
     if (version) params.set('version', version);
     const query = params.size > 0 ? `?${params.toString()}` : '';
+    const current = guardConfigConnection();
     const data = await apiClient.post(`${path}${query}`, version ? { version } : undefined);
+    current();
     return normalizeInstallResult(data);
   },
 };
+
+// Keep approval tokens in the connection that issued them, even across A → B → A switches.
+export function captureMagpieStore(): MagpieStoreApi {
+  const client = apiClient.captureConnection();
+  const revision = apiClient.getConnectionRevision();
+  const current = guardConfigConnection();
+  const base = '/magpie-store';
+  const pendingPlans = new WeakSet<MagpiePlan>();
+
+  return {
+    isCurrent: () => revision === apiClient.getConnectionRevision(),
+    async catalog(refresh = false) {
+      current();
+      const data = await client.get(`${base}/catalog${refresh ? '?refresh=true' : ''}`);
+      current();
+      return normalizeMagpieCatalog(data);
+    },
+    async installations() {
+      current();
+      const data = await client.get(`${base}/installations`);
+      current();
+      return normalizeMagpieInstallations(data);
+    },
+    async setSourceEnabled(id: string, enabled: boolean) {
+      current();
+      await client.put(`${base}/sources/${storeID(id)}`, { enabled });
+      current();
+    },
+    async preview(request: MagpieRequest) {
+      current();
+      const data = await client.post(`${base}/plans`, request, { timeout: 0 });
+      current();
+      const plan = normalizeMagpiePlan(data, request);
+      if (plan.conflicts.length === 0) pendingPlans.add(plan);
+      return plan;
+    },
+    async apply(plan: MagpiePlan) {
+      current();
+      if (!pendingPlans.delete(plan) || plan.expiresAt <= Date.now()) {
+        throw new Error('Preview required');
+      }
+      const data = await client.post(
+        `${base}/plans/${storeID(plan.id)}/apply`,
+        { approval: plan.approval },
+        { timeout: 0 }
+      );
+      current();
+      const result = normalizeMagpieInstallation(data);
+      if (
+        result.instance !== plan.instance ||
+        result.current.digest !== plan.next.digest ||
+        result.current.source !== plan.next.source ||
+        result.current.package !== plan.next.package ||
+        result.current.version !== plan.next.version
+      ) {
+        throw new Error('Unexpected installation');
+      }
+      return result;
+    },
+    async uninstall(installation: MagpieInstallation) {
+      current();
+      const data = await client.delete(
+        `${base}/installations/${storeID(installation.instance)}?revision=${installation.revision}`
+      );
+      current();
+      if (!isRecord(data) || data.status !== 'ok') throw new Error('Unexpected removal result');
+    },
+  };
+}

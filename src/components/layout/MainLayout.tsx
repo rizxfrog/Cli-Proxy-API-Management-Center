@@ -346,8 +346,12 @@ export function MainLayout() {
   } | null>(null);
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
-  const [pluginResources, setPluginResources] = useState<PluginResourceEntry[]>([]);
   const revision = useAuthStore(() => apiClient.getConnectionRevision());
+  const [resources, setResources] = useState<{
+    revision: number;
+    entries: PluginResourceEntry[];
+  }>();
+  const pluginResources = resources?.revision === revision ? resources.entries : [];
   const [bunProbe, setBunProbe] = useState<{ revision: number; supported: boolean }>();
   const supportsBun = bunProbe?.revision === revision ? bunProbe.supported : undefined;
   const [expandedPluginResourceIDs, setExpandedPluginResourceIDs] = useState<Set<string>>(
@@ -499,7 +503,7 @@ export function MainLayout() {
 
   // X-CPA-SUPPORT-PLUGIN reports native ABI support, not Bun availability.
   useEffect(() => {
-    if (supportsPlugin || connectionStatus !== 'connected') return;
+    if (connectionStatus !== 'connected') return;
     let current = true;
     void pluginRuntimesApi.list().then(
       ({ runtimes }) => {
@@ -516,21 +520,21 @@ export function MainLayout() {
     return () => {
       current = false;
     };
-  }, [revision, connectionStatus, supportsPlugin]);
+  }, [revision, connectionStatus]);
 
   const loadPluginResources = useCallback(async () => {
     if (connectionStatus !== 'connected' || !supportsPlugin) {
-      setPluginResources([]);
+      setResources(undefined);
       return;
     }
 
     try {
       const plugins = await pluginsApi.list();
-      setPluginResources(collectPluginResourceEntries(plugins.plugins));
+      setResources({ revision, entries: collectPluginResourceEntries(plugins.plugins) });
     } catch {
-      setPluginResources([]);
+      if (revision === apiClient.getConnectionRevision()) setResources(undefined);
     }
-  }, [connectionStatus, supportsPlugin]);
+  }, [connectionStatus, supportsPlugin, revision]);
 
   const loadAuthFilesCount = useCallback(async () => {
     const requestID = ++authFilesCountRequestRef.current;
@@ -736,10 +740,6 @@ export function MainLayout() {
                 metaKey: 'nav_meta.plugins',
                 icon: sidebarIcons.plugins,
               },
-            ]
-          : []),
-        ...(supportsPlugin
-          ? [
               {
                 path: '/plugin-store',
                 labelKey: 'nav.plugin_store',
@@ -1273,9 +1273,7 @@ export function MainLayout() {
             }`}
           >
             <PageTransition
-              render={(location) => (
-                <MainRoutes location={location} supportsBun={supportsBun !== false} />
-              )}
+              render={(location) => <MainRoutes location={location} supportsBun={supportsBun} />}
               getRouteOrder={getRouteOrder}
               getTransitionVariant={getTransitionVariant}
               scrollContainerRef={contentRef}

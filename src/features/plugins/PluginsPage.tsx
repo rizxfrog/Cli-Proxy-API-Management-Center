@@ -17,7 +17,7 @@ import {
   IconTrash2,
 } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { pluginsApi, pluginStoreApi } from '@/services/api';
+import { apiClient, pluginsApi, pluginStoreApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { getErrorMessage, isRecord } from '@/utils/helpers';
 import type {
@@ -90,6 +90,7 @@ export function PluginsPage() {
 
   const connected = connectionStatus === 'connected';
   const supportsNative = useAuthStore((state) => state.supportsPlugin);
+  const revision = apiClient.getConnectionRevision();
 
   const loadPlugins = useCallback(async () => {
     if (!connected) {
@@ -292,6 +293,7 @@ export function PluginsPage() {
       variant: 'danger',
       confirmText: t('plugin_management.delete_plugin'),
       onConfirm: async () => {
+        if (apiClient.getConnectionRevision() !== revision) return;
         setDeletingID(plugin.id);
         setMutatingID(plugin.id);
         try {
@@ -575,12 +577,10 @@ export function PluginsPage() {
           <IconRefreshCw size={16} />
           {t('plugin_management.refresh')}
         </Button>
-        {supportsNative && (
-          <Button variant="secondary" size="sm" onClick={() => navigate('/plugin-store')}>
-            <IconSidebarStore size={16} />
-            {t('plugin_store.title')}
-          </Button>
-        )}
+        <Button variant="secondary" size="sm" onClick={() => navigate('/plugin-store')}>
+          <IconSidebarStore size={16} />
+          {t('plugin_store.title')}
+        </Button>
       </div>
 
       {connected && (
@@ -606,7 +606,8 @@ export function PluginsPage() {
           ))}
         </div>
       ) : visiblePlugins.length === 0 &&
-        data?.plugins.some((p) => p.runtime === 'bun') ? null : visiblePlugins.length === 0 ? (
+        (!supportsNative ||
+          data?.plugins.some((p) => p.runtime === 'bun')) ? null : visiblePlugins.length === 0 ? (
         <EmptyState
           title={t('plugin_management.no_plugins')}
           description={t('plugin_management.no_plugins_desc')}

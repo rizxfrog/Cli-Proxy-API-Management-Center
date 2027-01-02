@@ -591,6 +591,111 @@
   }
 }
 
+// Magpie discovery and immutable release details
+.sources,
+.magpieCard,
+.transaction {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+
+  strong {
+    color: var(--text-primary);
+  }
+
+  code {
+    font-family: $font-mono;
+    font-size: 12px;
+  }
+}
+
+.sources,
+.transaction {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-sm;
+}
+
+.sources {
+  padding: $spacing-md;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background: var(--bg-secondary);
+}
+
+.source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-md;
+  padding-top: $spacing-sm;
+  border-top: 1px solid var(--border-color);
+
+  > div {
+    min-width: 0;
+  }
+}
+
+.magpieCard {
+  summary {
+    color: var(--primary-color);
+    cursor: pointer;
+  }
+
+  .tag {
+    display: inline-block;
+    max-width: 100%;
+  }
+}
+
+.releaseDiff {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: $spacing-md;
+
+  section {
+    min-width: 0;
+    padding: $spacing-sm $spacing-md;
+    border-radius: $radius-md;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+  }
+}
+
+.release {
+  margin: 0;
+
+  dt {
+    margin-top: $spacing-sm;
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text-primary);
+  }
+
+  dd > div + div {
+    margin-top: $spacing-xs;
+  }
+}
+
+.approval {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-sm;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+
+  input {
+    flex-shrink: 0;
+    margin-top: 3px;
+  }
+}
+
 // ─── Install Options Dialog ───────────────────────────────
 
 .installOptions {

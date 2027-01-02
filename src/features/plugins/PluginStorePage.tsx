@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
@@ -18,7 +18,7 @@ import {
   IconShield,
 } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { pluginStoreApi } from '@/services/api';
+import { apiClient, pluginStoreApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { getErrorMessage, isRecord } from '@/utils/helpers';
 import type { PluginStoreEntry, PluginStoreResponse } from '@/types';
@@ -38,9 +38,11 @@ import {
   type PluginReleaseVersion,
 } from './pluginReleaseVersions';
 import { waitForPluginStoreState } from './pluginPolling';
+import { MagpieCards, MagpieSources } from './components/MagpieStore';
+import { filterMagpieRows, type StoreStatusFilter } from './magpieCatalog';
+import { useMagpieStore } from './useMagpieStore';
 import styles from './PluginStorePage.module.scss';
 
-type StoreStatusFilter = 'all' | 'installed' | 'notInstalled' | 'updates';
 type InstallVersionMode = 'latest' | 'release' | 'manual';
 
 interface StoreLoadError {
@@ -459,19 +461,24 @@ function PluginInstallOptionsModal({
   );
 }
 
-export function PluginStorePage() {
+export function PluginStorePage({ supportsBun }: { supportsBun: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const supportsNative = useAuthStore((state) => state.supportsPlugin);
+  const revision = apiClient.getConnectionRevision();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const apiBase = useAuthStore((state) => state.apiBase);
   const clearConfigCache = useConfigStore((state) => state.clearCache);
   const showNotification = useNotificationStore((state) => state.showNotification);
 
   const [data, setData] = useState<PluginStoreResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(supportsNative);
   const [error, setError] = useState<StoreLoadError | null>(null);
-  const [filter, setFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StoreStatusFilter>('all');
+  const [filter, setFilter] = useState(params.get('instance') ?? '');
+  const [statusFilter, setStatusFilter] = useState<StoreStatusFilter>(
+    params.get('instance') ? 'magpie' : 'all'
+  );
   const [installingKey, setInstallingKey] = useState('');
   const [restartRequiredKeys, setRestartRequiredKeys] = useState<string[]>([]);
   const [expandedDescriptionKeys, setExpandedDescriptionKeys] = useState<string[]>([]);
@@ -489,8 +496,13 @@ export function PluginStorePage() {
   const [installVersion, setInstallVersion] = useState('');
 
   const connected = connectionStatus === 'connected';
+  const magpie = useMagpieStore(connected && supportsBun);
+  const showMagpie = supportsBun && statusFilter !== 'native';
+  const showNative = supportsNative && statusFilter !== 'magpie';
+  const busy = loading || magpie.catalogLoading || magpie.installationsLoading;
 
   const loadStore = useCallback(async () => {
+    if (!supportsNative || revision !== apiClient.getConnectionRevision()) return;
     if (!connected) {
       setLoading(false);
       setError({ kind: 'generic', message: t('notification.connection_required') });
@@ -523,9 +535,12 @@ export function PluginStorePage() {
     } finally {
       setLoading(false);
     }
-  }, [connected, t]);
+  }, [connected, t, supportsNative, revision]);
 
-  useHeaderRefresh(loadStore, connected);
+  const refresh = async () => {
+    await Promise.all([loadStore(), magpie.loadCatalog(true), magpie.loadInstallations()]);
+  };
+  useHeaderRefresh(refresh, connected);
 
   useEffect(() => {
     void loadStore();
@@ -533,16 +548,27 @@ export function PluginStorePage() {
 
   const stats = useMemo(() => {
     const plugins = data?.plugins ?? [];
-    const installed = plugins.filter((plugin) => plugin.installed).length;
+    const total = plugins.length + magpie.rows.length;
+    const installed =
+      plugins.filter((plugin) => plugin.installed).length +
+      magpie.rows.filter((row) => row.installed).length;
     return {
-      total: plugins.length,
+      total,
+      native: plugins.length,
       installed,
-      notInstalled: plugins.length - installed,
-      updates: plugins.filter((plugin) => plugin.installed && plugin.updateAvailable).length,
+      notInstalled: total - installed,
+      updates:
+        plugins.filter((plugin) => plugin.installed && plugin.updateAvailable).length +
+        magpie.rows.filter((row) => row.update).length,
     };
-  }, [data?.plugins]);
+  }, [data?.plugins, magpie.rows]);
 
+  const visibleMagpie = useMemo(
+    () => (showMagpie ? filterMagpieRows(magpie.rows, statusFilter, filter) : []),
+    [magpie.rows, statusFilter, filter, showMagpie]
+  );
   const visiblePlugins = useMemo(() => {
+    if (!showNative) return [];
     const plugins = data?.plugins ?? [];
     const byStatus = plugins.filter((plugin) => {
       if (statusFilter === 'installed') return plugin.installed;
@@ -571,10 +597,16 @@ export function PluginStorePage() {
         .toLowerCase();
       return haystack.includes(query);
     });
-  }, [data?.plugins, filter, statusFilter]);
+  }, [data?.plugins, filter, statusFilter, showNative]);
 
   const statusFilters: Array<{ key: StoreStatusFilter; label: string; count: number }> = [
     { key: 'all', label: t('plugin_store.filter_all'), count: stats.total },
+    ...(supportsBun && supportsNative
+      ? [{ key: 'native' as const, label: t('magpie_store.native'), count: stats.native }]
+      : []),
+    ...(supportsBun
+      ? [{ key: 'magpie' as const, label: t('magpie_store.magpie'), count: magpie.rows.length }]
+      : []),
     { key: 'installed', label: t('plugin_store.filter_installed'), count: stats.installed },
     {
       key: 'notInstalled',
@@ -655,6 +687,7 @@ export function PluginStorePage() {
 
   const runInstall = useCallback(
     async (entry: PluginStoreEntry, isUpdate: boolean, requestedVersion = '') => {
+      if (revision !== apiClient.getConnectionRevision()) return;
       const entryKey = getStoreEntryKey(entry);
       const failedKey = isUpdate ? 'plugin_store.update_failed' : 'plugin_store.install_failed';
       const version = requestedVersion.trim();
@@ -728,13 +761,14 @@ export function PluginStorePage() {
           'success'
         );
       } catch (err: unknown) {
+        if (revision !== apiClient.getConnectionRevision()) return;
         showNotification(`${t(failedKey)}: ${getErrorMessage(err, t(failedKey))}`, 'error');
         throw err;
       } finally {
         setInstallingKey('');
       }
     },
-    [clearConfigCache, showNotification, t]
+    [clearConfigCache, showNotification, t, revision]
   );
 
   const handleInstall = (entry: PluginStoreEntry) => {
@@ -996,14 +1030,18 @@ export function PluginStorePage() {
         <IconShield size={20} />
         <div className={styles.securityBannerText}>
           <strong>{t('plugin_store.security_banner_title')}</strong>
-          <p>{t('plugin_store.security_banner_text')}</p>
+          {showNative && <p>{t('plugin_store.security_banner_text')}</p>}
+          {showMagpie && <p>{t('magpie_store.risk')}</p>}
         </div>
       </div>
 
       {/* ── Alerts ── */}
-      {error ? (
+      {showNative && error ? (
         <div className={styles.errorBox}>
-          <span>{error.message}</span>
+          <span>
+            {supportsBun && `${t('magpie_store.native')}: `}
+            {error.message}
+          </span>
           {error.kind !== 'unsupported' ? (
             <Button variant="secondary" size="sm" onClick={loadStore} disabled={loading}>
               {t('plugin_store.retry')}
@@ -1012,7 +1050,7 @@ export function PluginStorePage() {
         </div>
       ) : null}
 
-      {data?.sourceErrors.length ? (
+      {showNative && data?.sourceErrors.length ? (
         <div className={styles.warningBox}>
           <strong>{t('plugin_store.source_errors_title')}</strong>
           <ul className={styles.sourceErrorList}>
@@ -1041,7 +1079,7 @@ export function PluginStorePage() {
       ) : null}
 
       {/* ── Status Bar ── */}
-      {data ? (
+      {showNative && data ? (
         <div className={styles.statusBar}>
           <div className={styles.statusPill}>
             <span
@@ -1091,9 +1129,9 @@ export function PluginStorePage() {
         <Button
           variant="secondary"
           size="sm"
-          onClick={loadStore}
-          disabled={!connected || loading}
-          loading={loading}
+          onClick={refresh}
+          disabled={!connected || busy}
+          loading={busy}
         >
           <IconRefreshCw size={16} />
           {t('plugin_store.refresh')}
@@ -1118,8 +1156,15 @@ export function PluginStorePage() {
         ))}
       </div>
 
+      {showMagpie && <MagpieSources store={magpie} />}
+
       {/* ── Plugin Cards ── */}
-      {loading ? (
+      {visiblePlugins.length || visibleMagpie.length ? (
+        <div className={styles.cardGrid}>
+          {visiblePlugins.map((entry) => renderCard(entry))}
+          {showMagpie && <MagpieCards store={magpie} rows={visibleMagpie} />}
+        </div>
+      ) : busy ? (
         <div className={styles.cardGrid}>
           {Array.from({ length: 6 }, (_, index) => (
             <div key={index} className={styles.skeletonCard}>
@@ -1134,42 +1179,41 @@ export function PluginStorePage() {
             </div>
           ))}
         </div>
-      ) : visiblePlugins.length === 0 ? (
-        !error ? (
-          stats.total === 0 ? (
-            <EmptyState
-              title={t('plugin_store.no_plugins')}
-              description={t('plugin_store.no_plugins_desc')}
-              action={
-                <Button variant="secondary" size="sm" onClick={loadStore} disabled={!connected}>
-                  <IconRefreshCw size={16} />
-                  {t('plugin_store.refresh')}
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              title={t('plugin_store.no_matches')}
-              description={t('plugin_store.no_matches_desc')}
-              action={
-                hasActiveFilters ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setFilter('');
-                      setStatusFilter('all');
-                    }}
-                  >
-                    {t('plugin_store.clear_filters')}
-                  </Button>
-                ) : undefined
-              }
-            />
-          )
+      ) : stats.total === 0 ? (
+        showNative && !error ? (
+          <EmptyState
+            title={t('plugin_store.no_plugins')}
+            description={t('plugin_store.no_plugins_desc')}
+            action={
+              <Button variant="secondary" size="sm" onClick={refresh} disabled={!connected}>
+                <IconRefreshCw size={16} />
+                {t('plugin_store.refresh')}
+              </Button>
+            }
+          />
         ) : null
-      ) : (
-        <div className={styles.cardGrid}>{visiblePlugins.map((entry) => renderCard(entry))}</div>
+      ) : statusFilter === 'magpie' &&
+        !filter &&
+        !magpie.rows.length &&
+        !magpie.catalog?.sources.length ? null : (
+        <EmptyState
+          title={t('plugin_store.no_matches')}
+          description={t('plugin_store.no_matches_desc')}
+          action={
+            hasActiveFilters ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setFilter('');
+                  setStatusFilter('all');
+                }}
+              >
+                {t('plugin_store.clear_filters')}
+              </Button>
+            ) : undefined
+          }
+        />
       )}
 
       <PluginInstallGateModal

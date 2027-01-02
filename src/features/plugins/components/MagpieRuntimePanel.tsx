@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { IconRefreshCw } from '@/components/ui/icons';
 import { MagpieLoginDialog } from '@/features/oauth/components/MagpieLoginDialog';
 import { apiClient } from '@/services/api/client';
-import { pluginsApi } from '@/services/api/plugins';
 import {
   pluginRuntimesApi,
   type PluginRuntimeReport,
   type MagpieInstance,
 } from '@/services/api/pluginRuntimes';
-import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { useAuthStore, useNotificationStore } from '@/stores';
 import type { PluginListResponse } from '@/types';
-import { waitForPluginState } from '../pluginPolling';
 import { notifyPluginResourcesChanged } from '../pluginResources';
+import { useMagpieStore, useMagpieToggle } from '../useMagpieStore';
+import { filterMagpieRows } from '../magpieCatalog';
 import styles from '../PluginsPage.module.scss';
 
 interface RuntimeProps {
@@ -63,19 +64,31 @@ function RuntimeList({
   revision,
 }: RuntimeProps & { report: PluginRuntimeReport; revision: number }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const bun = report.runtimes.find((r) => r.runtime === 'bun');
+  const store = useMagpieStore(Boolean(bun?.supported), report);
+  const { toggle, toggling } = useMagpieToggle(reload, Boolean(bun?.enabled));
   const notify = useNotificationStore((s) => s.showNotification);
-  const clearCache = useConfigStore((s) => s.clearCache);
   const [login, setLogin] = useState<MagpieInstance | null>(null);
   const [pending, setPending] = useState('');
   const current = () => apiClient.getConnectionRevision() === revision;
-  const busy = disabled || Boolean(pending);
+  const busy = disabled || toggling || Boolean(pending);
   const label = (code: string) =>
     code === 'refresh' ? t('common.refresh') : t(`magpie_runtime.${code}`, { defaultValue: code });
   const query = filter.trim().toLowerCase();
   const groups = new Map<string, MagpieInstance[]>();
+  const installed = new Map(
+    filterMagpieRows(store.rows, 'installed', '').map((row) => [row.target!.instance, row])
+  );
+  const matched = query
+    ? new Map(
+        filterMagpieRows(store.rows, 'installed', query).map((row) => [row.target!.instance, row])
+      )
+    : installed;
   for (const row of report.instances) {
     if (
       query &&
+      !matched.has(row.parent) &&
       ![row.id, row.parent, row.package, row.jsProvider, row.provider, row.version].some((v) =>
         v.toLowerCase().includes(query)
       )
@@ -85,43 +98,15 @@ function RuntimeList({
     if (group) group.push(row);
     else groups.set(row.parent, [row]);
   }
-  const toggle = async (parent: string, enabled: boolean) => {
-    if (busy || !current()) return;
-    setPending(parent);
-    try {
-      await pluginsApi.updateEnabled(parent, enabled);
-      if (!current()) return;
-      clearCache();
-      const { timedOut } = await waitForPluginState(parent, (item, response) => {
-        const active = response.plugins.some(
-          (p) => p.runtimeParent === parent && p.effectiveEnabled
-        );
-        return (
-          !current() ||
-          (item.enabled === enabled &&
-            (active === enabled ||
-              !response.pluginsEnabled ||
-              !report.runtimes.find((r) => r.runtime === 'bun')?.enabled))
-        );
-      });
-      if (!current()) return;
-      notifyPluginResourcesChanged();
-      notify(
-        t(timedOut ? 'plugin_management.runtime_pending' : 'plugin_management.toggle_success'),
-        timedOut ? 'warning' : 'success'
-      );
-      await reload();
-    } catch {
-      if (current()) notify(t('plugin_management.toggle_failed'), 'error');
-    } finally {
-      setPending('');
-    }
-  };
+  for (const parent of matched.keys()) {
+    if (!groups.has(parent)) groups.set(parent, []);
+  }
   const refresh = async (id: string) => {
     if (busy || !current()) return;
     setPending(id);
     try {
       const count = await pluginRuntimesApi.refreshModels(id);
+      if (!current()) return;
       notify(t('magpie_runtime.refreshed', { count }), 'success');
       await reload();
     } catch {
@@ -150,24 +135,64 @@ function RuntimeList({
           </span>
         ))}
       </div>
+      {store.installationsFailed && (
+        <div className={styles.warningBox}>{t('magpie_store.installations_failed')}</div>
+      )}
+      {store.catalogFailed && installed.size > 0 && (
+        <div className={styles.warningBox}>{t('magpie_store.catalog_failed')}</div>
+      )}
       {[...groups].map(([parent, children]) => {
         const first = children[0];
+        const item = installed.get(parent);
+        const release = item?.target?.current;
         return (
           <article className={styles.runtimeGroup} key={parent}>
             <div className={styles.runtimeLine}>
               <strong>
-                {first.package || parent}
-                {first.version && ` @ ${first.version}`}
+                {release?.package || first?.package || parent}
+                {(first?.version || release?.version) && ` @ ${first?.version || release?.version}`}
               </strong>
-              <span className={styles.badge}>Magpie · {t('magpie_runtime.local')}</span>
+              <span className={styles.badge}>
+                Magpie
+                {release
+                  ? ` · ${release.source} (${release.origin})`
+                  : !store.installationsFailed &&
+                    !store.installationsLoading &&
+                    ` · ${t('magpie_runtime.local')}`}
+              </span>
+              <span className={styles.badgeMuted}>{t('magpie_store.unverified')}</span>
               <code>{parent}</code>
-              <ToggleSwitch
-                checked={first.enabled}
-                disabled={busy}
-                ariaLabel={`${t('plugin_management.enabled')}: ${parent}`}
-                onChange={(enabled) => void toggle(parent, enabled)}
-              />
+              {first && (
+                <ToggleSwitch
+                  checked={first.enabled}
+                  disabled={busy}
+                  ariaLabel={`${t('plugin_management.enabled')}: ${parent}`}
+                  onChange={(enabled) => void toggle(parent, enabled)}
+                />
+              )}
             </div>
+            {release && (
+              <div className={styles.runtimeLine}>
+                {!first && (
+                  <span className={styles.badgeWarning}>{t('magpie_runtime.not_registered')}</span>
+                )}
+                {item?.update && (
+                  <span className={styles.badgeWarning}>
+                    {t('plugin_store.badge_update')} · {item.entry?.latest}
+                  </span>
+                )}
+                {store.catalog?.sources.some(
+                  (source) => source.id === release.source && source.stale
+                ) && <span className={styles.badgeWarning}>{t('magpie_store.stale')}</span>}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate(`/plugin-store?instance=${encodeURIComponent(parent)}`)}
+                >
+                  {t('plugin_store.manage')}
+                </Button>
+              </div>
+            )}
             {children.map((row) => (
               <div key={row.id} className={styles.runtimeChild}>
                 <div className={styles.runtimeLine}>
