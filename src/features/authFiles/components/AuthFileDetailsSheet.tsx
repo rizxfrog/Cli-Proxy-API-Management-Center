@@ -30,6 +30,7 @@ const DERIVED_INFO_KEYS = [
   'recentRequests',
   'runtimeOnly',
   'authIndex',
+  'magpieInstance',
   'statusMessage',
   'modified',
   // 'email' 不在此列：后端原始键名与 camelCase 同形，删掉会藏起真实数据。
@@ -287,6 +288,8 @@ export function AuthFileDetailsSheet(props: AuthFileDetailsSheetProps) {
                   )}
                   <AuthFileExcludedModelsField
                     fileName={editor.fileName}
+                    magpieInstance={editor.magpieInstance}
+                    authId={editor.authId}
                     value={editor.excludedModelsText}
                     disabled={disableControls || editor.saving || !editor.json}
                     onChange={(value) => onChange('excludedModelsText', value)}

@@ -85,6 +85,13 @@
   @include text-ellipsis;
 }
 
+.instance {
+  font-family: $font-mono;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- body 容器 ---------- */
 
 .body {

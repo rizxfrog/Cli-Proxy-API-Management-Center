@@ -1,11 +1,5 @@
 export type PluginConfigFieldType =
-  | 'string'
-  | 'number'
-  | 'integer'
-  | 'boolean'
-  | 'enum'
-  | 'array'
-  | 'object';
+  'string' | 'number' | 'integer' | 'boolean' | 'enum' | 'array' | 'object';
 
 export interface PluginConfigField {
   name: string;
@@ -39,6 +33,8 @@ export interface PluginOAuthProviderEntry {
 }
 
 export interface PluginListEntry {
+  runtime?: 'native' | 'bun';
+  runtimeParent?: string;
   id: string;
   path: string;
   configured: boolean;

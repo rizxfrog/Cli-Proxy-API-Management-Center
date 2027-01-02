@@ -3,6 +3,7 @@
  */
 
 import type { AuthFileItem } from '@/types';
+import { getMagpieInstance } from '@/utils/quota/validators';
 import { ANTIGRAVITY_CONFIG } from './providers/antigravity/data';
 import { CLAUDE_CONFIG } from './providers/claude/data';
 import { CODEARTS_CONFIG } from './providers/codearts/data';
@@ -68,10 +69,11 @@ export function canRefreshQuotaAfterList(
   );
 }
 
-export const resolveQuotaProviderType = (file: AuthFileItem): QuotaProviderType | null =>
-  PLUGIN_CONFIG.filterFn(file)
-    ? 'plugin'
-    : (QUOTA_TAB_ORDER.find((type) => QUOTA_FILTER_MAP[type](file)) ?? null);
+export const resolveQuotaProviderType = (file: AuthFileItem): QuotaProviderType | null => {
+  if (PLUGIN_CONFIG.filterFn(file)) return 'plugin';
+  if (getMagpieInstance(file)) return null;
+  return QUOTA_TAB_ORDER.find((type) => QUOTA_FILTER_MAP[type](file)) ?? null;
+};
 
 /**
  * Group supported, enabled files in tab order for the All view.
@@ -98,9 +100,12 @@ export function filterEntriesBySearch(entries: QuotaFileEntry[], search: string)
   const query = search.trim().toLowerCase();
   if (!query) return entries;
   return entries.filter(({ file }) =>
-    [file.name, file.email].some(
-      (value) => typeof value === 'string' && value.toLowerCase().includes(query)
-    )
+    [
+      file.name,
+      file.email,
+      file.magpieInstance,
+      file.magpieInstance && (file.provider ?? file.type),
+    ].some((value) => typeof value === 'string' && value.toLowerCase().includes(query))
   );
 }
 

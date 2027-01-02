@@ -3,15 +3,19 @@ import type { Mock } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import i18n from '@/i18n';
-import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
+import { authFilesApi, normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import { resolveAuthFileQuotaType } from '@/features/authFiles/logic';
-import { classifyQuotaFiles, resolveQuotaProviderType } from '@/features/quota/logic';
+import {
+  classifyQuotaFiles,
+  filterEntriesBySearch,
+  resolveQuotaProviderType,
+} from '@/features/quota/logic';
 import { QUOTA_ADAPTERS } from '@/features/quota/providers';
 import { PluginQuotaBody } from '@/features/quota/providers/plugin/PluginQuotaBody';
 import { QUOTA_CLASS_KEYS, bindQuotaClasses } from '@/features/quota/types';
 import type { PluginListEntry, PluginListResponse, PluginQuotaState } from '@/types';
 import { pluginsApi } from '@/services/api/plugins';
-import { getQuotaCacheKey } from '@/utils/quota/identity';
+import { getQuotaCacheFileName, getQuotaCacheKey } from '@/utils/quota/identity';
 import { apiClient } from '@/services/api/client';
 import {
   BUILT_IN_QUOTA_PROVIDERS,
@@ -56,6 +60,18 @@ const classes = bindQuotaClasses(
 const renderQuota = (quota: PluginQuotaState) =>
   renderToStaticMarkup(createElement(PluginQuotaBody, { quota, classes }));
 
+const magpieCredential = {
+  name: 'shared.json',
+  id: 'account-1.json',
+  type: 'magpie-loomy',
+  provider: 'magpie-loomy',
+  magpie_instance: 'Package-Loomy',
+  supports_quota: true,
+  quota_provider: 'magpie-loomy',
+  quota_plugin_id: 'Package-Loomy',
+  auth_index: 'index-1',
+};
+
 describe('generic plugin quota', () => {
   let list: Mock<typeof pluginsApi.list>;
   beforeEach(() => {
@@ -65,6 +81,138 @@ describe('generic plugin quota', () => {
   afterEach(() => {
     list.mockRestore();
     resetPluginQuotaRouteCache();
+  });
+
+  test('isolates duplicate names by native owner, child instance, account ID and quota index', () => {
+    const { files } = normalizeAuthFilesResponse({
+      files: [
+        { name: 'shared.json', type: 'loomy', auth_index: 'index-1' },
+        magpieCredential,
+        { ...magpieCredential, id: 'account-2.json' },
+        { ...magpieCredential, auth_index: 'index-2' },
+        { ...magpieCredential, magpie_instance: 'Child-B', quota_plugin_id: 'Child-B' },
+      ],
+    });
+    const entries = classifyQuotaFiles(files);
+    expect(entries.map(({ type }) => type)).toEqual([
+      'loomy',
+      'plugin',
+      'plugin',
+      'plugin',
+      'plugin',
+    ]);
+    const keys = files.map(getQuotaCacheKey);
+    expect(new Set(keys).size).toBe(5);
+    expect(keys.every((key) => getQuotaCacheFileName(key) === 'shared.json')).toBe(true);
+    const [other] = filterEntriesBySearch(entries, 'child-b');
+    expect(other.file.magpieInstance).toBe('Child-B');
+    expect(resolveAuthFileQuotaType(other.file, 'loomy')).toBeNull();
+    expect(resolveAuthFileQuotaType(other.file, 'magpie-loomy')).toBe('plugin');
+    expect(resolveAuthFileQuotaType(entries[0].file, 'all')).toBe('loomy');
+  });
+
+  test('never probes a different plugin or native fallback when account ownership is unavailable', async () => {
+    const post = spyOn(apiClient, 'post').mockResolvedValue({});
+    try {
+      for (const attrs of [
+        { quota_plugin_id: 'Package' },
+        { quota_provider: 'loomy' },
+        { requires_sign_in: true },
+        { disabled: true },
+        { quota_plugin_id: undefined },
+        { quota_plugin_id: undefined, magpie_instance: undefined },
+        { provider: 'loomy', type: 'loomy', supports_quota: false },
+      ]) {
+        const [file] = normalizeAuthFilesResponse({
+          files: [{ ...magpieCredential, ...attrs }],
+        }).files;
+        expect(resolveQuotaProviderType(file)).toBeNull();
+        expect(resolveAuthFileQuotaType(file, 'all')).toBeNull();
+        await expect(fetchPluginQuota(file, i18n.t)).rejects.toThrow(
+          i18n.t('magpie_login.quota_unknown')
+        );
+      }
+      expect(post).not.toHaveBeenCalled();
+      expect(list).not.toHaveBeenCalled();
+    } finally {
+      post.mockRestore();
+    }
+  });
+
+  test('renders observed and expiration instants without deriving a balance, but preserves actual zero', async () => {
+    const [file] = normalizeAuthFilesResponse({ files: [magpieCredential] }).files;
+    const at = Date.UTC(2031, 5, 7, 12);
+    const summary = [
+      { key: 'observed_at', label: 'Observed (Unix)', value: at, unit: 'ms' },
+      { key: 'plan_until', label: 'Plan expires (Unix)', value: at + 60000, unit: 'ms' },
+    ];
+    const post = spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({
+        subscription: { plan: '<img src=x>' },
+        summary,
+        groups: [{ buckets: [{ window: 'Unavailable', remainingFraction: null }] }],
+      })
+      .mockResolvedValueOnce({
+        summary: [
+          ...summary,
+          { key: 'window_1_balance', label: 'Wallet', value: 0, unit: 'credits' },
+          {
+            key: 'window_1_reset_at',
+            label: 'Wallet reset (Unix)',
+            value: at + 120000,
+            unit: 'ms',
+          },
+        ],
+        groups: [{ buckets: [{ window: 'Spent', remainingFraction: 0 }] }],
+      });
+    try {
+      const unknown = renderQuota({ status: 'success', ...(await fetchPluginQuota(file, i18n.t)) });
+      expect(post.mock.calls[0]).toEqual([
+        '/plugins/Package-Loomy/quota',
+        { auth_index: 'index-1' },
+      ]);
+      expect(list).not.toHaveBeenCalled();
+      expect(unknown).not.toContain('<img');
+      expect(unknown).not.toContain('Unix');
+      expect(unknown).toContain(new Date(at).toLocaleString(i18n.language));
+      expect(unknown).toContain(new Date(at + 60000).toLocaleString(i18n.language));
+      expect(unknown).toContain(i18n.t('magpie_login.quota_unknown'));
+      expect(unknown).not.toContain(i18n.t('plugin_quota.remaining_percent', { percent: 0 }));
+      const zero = renderQuota({ status: 'success', ...(await fetchPluginQuota(file, i18n.t)) });
+      expect(zero).not.toContain(i18n.t('magpie_login.quota_unknown'));
+      expect(zero).toContain('0 credits');
+      expect(zero).toContain(new Date(at + 120000).toLocaleString(i18n.language));
+      expect(zero).toContain(i18n.t('plugin_quota.remaining_percent', { percent: 0 }));
+    } finally {
+      post.mockRestore();
+    }
+  });
+
+  test('requests the logical instance and stable auth ID, distinguishing empty from unavailable catalogs', async () => {
+    const [file] = normalizeAuthFilesResponse({ files: [magpieCredential] }).files;
+    const get = spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ models: ['native/one'] })
+      .mockResolvedValueOnce({ models: [] })
+      .mockResolvedValueOnce({ models: [null] })
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('catalog_unavailable'));
+    try {
+      const models = () =>
+        authFilesApi.getModelsForAuthFile(file.name, file.magpieInstance, file.id);
+      expect(await models()).toEqual([{ id: 'native/one' }]);
+      expect(await models()).toEqual([]);
+      await expect(models()).rejects.toThrow('Invalid model ID');
+      await expect(models()).rejects.toThrow('Catalog unavailable');
+      await expect(models()).rejects.toThrow('catalog_unavailable');
+      await expect(
+        authFilesApi.getModelsForAuthFile(file.name, file.magpieInstance)
+      ).rejects.toThrow('Invalid account identity');
+      expect(get.mock.calls).toEqual(
+        Array(5).fill(['/plugins/Package-Loomy/accounts/account-1.json/models'])
+      );
+    } finally {
+      get.mockRestore();
+    }
   });
 
   test('keeps built-in quota cards when a plugin also advertises quota', () => {
@@ -369,7 +517,7 @@ describe('generic plugin quota', () => {
     }
   });
 
-  test('resolves the quota plugin like the backend first pass, then a sole provider', () => {
+  test('requires an unambiguous legacy match and never guesses a Magpie child', () => {
     const plugins = [
       quotaPlugin({ id: 'unregistered', quotaProvider: 'kiro', registered: false }),
       quotaPlugin({ id: 'oauth-match', quotaProvider: 'other', oauthProvider: 'kiro' }),
@@ -381,9 +529,14 @@ describe('generic plugin quota', () => {
     expect(resolveQuotaPluginId(plugins.slice(0, 3), 'kiro')).toBe('kiro');
     expect(resolveQuotaPluginId(plugins.slice(0, 2), 'kiro')).toBe('oauth-match');
     expect(resolveQuotaPluginId(plugins, 'unknown')).toBeNull();
-    expect(resolveQuotaPluginId([quotaPlugin({ id: 'only', quotaProvider: 'x' })], 'y')).toBe(
-      'only'
-    );
+    expect(resolveQuotaPluginId([quotaPlugin({ id: 'only', quotaProvider: 'x' })], 'y')).toBeNull();
+    expect(resolveQuotaPluginId([...plugins, quotaPlugin()], 'kiro')).toBeNull();
+    expect(
+      resolveQuotaPluginId([quotaPlugin({ quotaProvider: 'magpie-foo' })], 'magpie-foo')
+    ).toBeNull();
+    expect(
+      resolveQuotaPluginId([quotaPlugin({ id: 'foo', quotaProvider: 'magpie-foo' })], 'foo')
+    ).toBeNull();
     expect(resolveQuotaPluginId(plugins, '')).toBeNull();
   });
 

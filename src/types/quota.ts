@@ -278,6 +278,7 @@ export interface PluginQuotaMetric {
 
 export interface PluginQuotaState extends AntigravityQuotaState {
   summary: PluginQuotaMetric[];
+  magpie?: boolean;
 }
 
 export interface CodexQuotaWindow {

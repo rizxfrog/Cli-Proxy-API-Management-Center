@@ -11,6 +11,8 @@ import type { AuthFileModelItem } from '@/features/authFiles/constants';
 
 interface AuthFileExcludedModelsFieldProps {
   fileName: string;
+  magpieInstance?: string;
+  authId?: string;
   /** 换行分隔的规则文本——凭证编辑器的 dirty diff 依赖这个形状，不要改成数组。 */
   value: string;
   disabled: boolean;
@@ -19,6 +21,8 @@ interface AuthFileExcludedModelsFieldProps {
 
 export function AuthFileExcludedModelsField({
   fileName,
+  magpieInstance,
+  authId,
   value,
   disabled,
   onChange,
@@ -42,7 +46,7 @@ export function AuthFileExcludedModelsField({
     setLoadFailed(false);
 
     void authFilesApi
-      .getModelsForAuthFile(fileName)
+      .getModelsForAuthFile(fileName, magpieInstance, authId)
       .then((items) => {
         if (cancelled) return;
         const byId = new Map<string, AuthFileModelItem>();
@@ -72,7 +76,7 @@ export function AuthFileExcludedModelsField({
     return () => {
       cancelled = true;
     };
-  }, [fileName]);
+  }, [fileName, magpieInstance, authId]);
 
   const rules = useMemo(() => parseExcludedRulesText(value), [value]);
   const candidates = useMemo(

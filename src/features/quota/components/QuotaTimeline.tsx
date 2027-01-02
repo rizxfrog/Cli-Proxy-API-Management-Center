@@ -94,8 +94,9 @@ export function QuotaTimeline({
     () =>
       entries.map((entry) => ({
         name: getQuotaCacheKey(entry.file),
-        displayName:
-          entry.type === 'devin'
+        displayName: entry.file.magpieInstance
+          ? `${entry.file.magpieInstance} · ${getQuotaDisplayName(entry.file)}`
+          : entry.type === 'devin' || entry.type === 'plugin'
             ? getQuotaDisplayName(entry.file)
             : displayNameFor(entry.file.name),
         provider: entry.type,
@@ -365,7 +366,9 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
         <div className={styles.laneLimits}>
           {lane.limits.map((limit) => (
             <span key={limit.label} className={styles.laneLimit}>
-              {lane.provider === 'meta' || lane.provider === 'deveco' ? t(limit.label) : limit.label}{' '}
+              {lane.provider === 'meta' || lane.provider === 'deveco'
+                ? t(limit.label)
+                : limit.label}{' '}
               <b>{limit.remaining}%</b>
             </span>
           ))}

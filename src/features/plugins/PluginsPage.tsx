@@ -39,6 +39,7 @@ import {
 } from './pluginResources';
 import { waitForPluginState } from './pluginPolling';
 import { getPluginLogo } from './pluginLogo';
+import { MagpieRuntimePanel } from './components/MagpieRuntimePanel';
 import styles from './PluginsPage.module.scss';
 
 type PluginRuntimeWaitStatus = 'ready' | 'globalDisabled' | 'timeout';
@@ -88,6 +89,7 @@ export function PluginsPage() {
   const configRequestSeq = useRef(0);
 
   const connected = connectionStatus === 'connected';
+  const supportsNative = useAuthStore((state) => state.supportsPlugin);
 
   const loadPlugins = useCallback(async () => {
     if (!connected) {
@@ -136,7 +138,13 @@ export function PluginsPage() {
 
   useEffect(() => {
     setStoreLogos(null);
-    if (!connected || !data) return;
+    if (
+      !connected ||
+      !data ||
+      !supportsNative ||
+      !data.plugins.some((plugin) => plugin.runtime !== 'bun')
+    )
+      return;
     let cancelled = false;
     void pluginStoreApi.list().then(
       (response) => {
@@ -151,7 +159,7 @@ export function PluginsPage() {
     return () => {
       cancelled = true;
     };
-  }, [connected, apiBase, managementKey, data]);
+  }, [connected, apiBase, managementKey, data, supportsNative]);
 
   const logoEntries =
     connected && storeLogos?.apiBase === apiBase && storeLogos.managementKey === managementKey
@@ -160,8 +168,9 @@ export function PluginsPage() {
 
   const pluginStats = useMemo(() => {
     const plugins = data?.plugins ?? [];
+    const parents = new Set(plugins.map((p) => p.runtimeParent).filter(Boolean));
     return {
-      discovered: plugins.length,
+      discovered: plugins.filter((p) => p.registered || !parents.has(p.id)).length,
       registered: plugins.filter((plugin) => plugin.registered).length,
       configured: plugins.filter((plugin) => plugin.configured).length,
       effective: plugins.filter((plugin) => plugin.effectiveEnabled).length,
@@ -170,7 +179,7 @@ export function PluginsPage() {
 
   const visiblePlugins = useMemo(() => {
     const query = filter.trim().toLowerCase();
-    const plugins = data?.plugins ?? [];
+    const plugins = data?.plugins.filter((plugin) => plugin.runtime !== 'bun') ?? [];
     if (!query) return plugins;
 
     return plugins.filter((plugin) => {
@@ -566,11 +575,22 @@ export function PluginsPage() {
           <IconRefreshCw size={16} />
           {t('plugin_management.refresh')}
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => navigate('/plugin-store')}>
-          <IconSidebarStore size={16} />
-          {t('plugin_store.title')}
-        </Button>
+        {supportsNative && (
+          <Button variant="secondary" size="sm" onClick={() => navigate('/plugin-store')}>
+            <IconSidebarStore size={16} />
+            {t('plugin_store.title')}
+          </Button>
+        )}
       </div>
+
+      {connected && (
+        <MagpieRuntimePanel
+          filter={filter}
+          refreshKey={data}
+          reload={loadPlugins}
+          disabled={loading || Boolean(mutatingID || deletingID)}
+        />
+      )}
 
       {/* ── Plugin List ── */}
       {loading ? (
@@ -585,7 +605,8 @@ export function PluginsPage() {
             </div>
           ))}
         </div>
-      ) : visiblePlugins.length === 0 ? (
+      ) : visiblePlugins.length === 0 &&
+        data?.plugins.some((p) => p.runtime === 'bun') ? null : visiblePlugins.length === 0 ? (
         <EmptyState
           title={t('plugin_management.no_plugins')}
           description={t('plugin_management.no_plugins_desc')}

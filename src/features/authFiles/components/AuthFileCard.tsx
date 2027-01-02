@@ -53,6 +53,7 @@ export type AuthFileCardProps = {
   /** One-time entrance delay; null/undefined disables entrance motion. */
   entranceDelayMs?: number | null;
   onShowModels: (file: AuthFileItem) => void;
+  onReauthorize: (target: { pluginId: string; target: string; name: string }) => void;
   onDownload: (name: string) => void;
   onManualRefresh: (file: AuthFileItem) => void;
   onCooldownReset: (file: AuthFileItem) => void;
@@ -78,6 +79,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
     statusBarCache,
     entranceDelayMs,
     onShowModels,
+    onReauthorize,
     onDownload,
     onManualRefresh,
     onCooldownReset,
@@ -90,10 +92,17 @@ export function AuthFileCard(props: AuthFileCardProps) {
   const isRuntimeOnly = isRuntimeOnlyAuthFile(file);
   const providerKey = normalizeProviderKey(String(file.type ?? file.provider ?? 'unknown'));
   const isAistudio = providerKey === 'aistudio';
-  const showModelsButton = !isRuntimeOnly || isAistudio;
+  const { magpieInstance, id: authId } = file;
+  const showModelsButton = !isRuntimeOnly || isAistudio || Boolean(magpieInstance);
   const showManualRefreshButton = !isRuntimeOnly && supportsAuthFileManualRefresh(providerKey);
   const isManualRefreshing = manualRefreshing[getAuthFileRefreshKey(file)] === true;
-  const typeLabel = getTypeLabel(t, providerKey);
+  const typeLabel = magpieInstance
+    ? `${file.provider ?? file.type ?? providerKey} · ${magpieInstance}`
+    : getTypeLabel(t, providerKey);
+  const expires =
+    magpieInstance && typeof file.access_token_expires_at === 'string'
+      ? formatDateTimeValue(file.access_token_expires_at, i18n.language)
+      : '';
   const typeColor = getTypeColor(providerKey, resolvedTheme);
 
   const quotaType = resolveAuthFileQuotaType(file, quotaFilterType);
@@ -176,10 +185,19 @@ export function AuthFileCard(props: AuthFileCardProps) {
         </p>
       )}
 
+      {expires && <p className={styles.fileName}>{t('siwc.expires', { date: expires })}</p>}
+
       {!compact && noteValue && (
         <p className={styles.note} title={noteValue}>
           {noteValue}
         </p>
+      )}
+
+      {magpieInstance && file.requires_sign_in === true && !hasStatusWarning && (
+        <div className={styles.warning}>
+          <IconInfo className={styles.warningIcon} size={14} />
+          <span>{t('codebuddy_quota.invalid_credential', { provider: typeLabel })}</span>
+        </div>
       )}
 
       {rawStatusMessage && hasStatusWarning && (
@@ -278,6 +296,23 @@ export function AuthFileCard(props: AuthFileCardProps) {
             >
               <IconModelCluster size={14} />
               {t('auth_files.models_button')}
+            </Button>
+          )}
+          {magpieInstance && authId && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                onReauthorize({ pluginId: magpieInstance, target: authId, name: file.name })
+              }
+              disabled={
+                disableControls ||
+                file.disabled ||
+                statusUpdating[getAuthFileRefreshKey(file)] === true ||
+                isManualRefreshing
+              }
+            >
+              {t('magpie_login.reauthorize')}
             </Button>
           )}
           {!isRuntimeOnly && (

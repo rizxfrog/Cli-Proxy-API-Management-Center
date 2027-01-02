@@ -152,14 +152,34 @@ export const BUILT_IN_QUOTA_PROVIDERS: ReadonlySet<string> = new Set([
   'dumate',
 ]);
 
-/**
- * Generic plugin quota card for providers without a built-in card. Built-in cards win even
- * when a plugin also advertises quota for the same provider.
- */
+// Raw v8 entries are grouped before normalization; use the same identity on
+// either side of that boundary. Plugin IDs are case-sensitive.
+const pluginId = (value: unknown) => {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return id && id !== '.' && id !== '..' ? id : undefined;
+};
+
+export const getMagpieInstance = (file: AuthFileItem) =>
+  pluginId(file.magpie_instance ?? file.magpieInstance);
+
+export const getQuotaPluginId = (file: AuthFileItem) =>
+  pluginId(file.quota_plugin_id ?? file.quotaPluginId);
+
 export function isPluginQuotaFile(file: AuthFileItem): boolean {
-  if (BUILT_IN_QUOTA_PROVIDERS.has(resolveAuthProvider(file))) return false;
   const supported = file.supportsQuota ?? file['supports_quota'];
-  return supported === true || supported === 'true' || supported === '1';
+  if (supported !== true && supported !== 'true' && supported !== '1') return false;
+  const instance = getMagpieInstance(file);
+  const provider = resolveAuthProvider(file);
+  // A backend without the account marker still needs an explicit host selection
+  // for reserved Magpie providers. Never discover a logical child by its name.
+  if (instance || provider.startsWith('magpie-')) {
+    const selected = getQuotaPluginId(file);
+    if (!selected || (instance && selected !== instance)) return false;
+    const advertised = file.quotaProvider ?? file.quota_provider;
+    if (advertised && normalizeQuotaProvider(String(advertised)) !== provider) return false;
+    return !isDisabledAuthFile(file) && file.requires_sign_in !== true;
+  }
+  return !BUILT_IN_QUOTA_PROVIDERS.has(provider);
 }
 
 export function isDisabledAuthFile(file: AuthFileItem): boolean {

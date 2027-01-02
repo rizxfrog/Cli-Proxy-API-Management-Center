@@ -10,7 +10,14 @@ import type {
 import { apiClient } from '@/services/api/client';
 import { pluginsApi } from '@/services/api/plugins';
 import { normalizeAuthIndex } from '@/utils/authIndex';
-import { buildAntigravityQuotaGroups, isDisabledAuthFile, isPluginQuotaFile } from '@/utils/quota';
+import {
+  buildAntigravityQuotaGroups,
+  getMagpieInstance,
+  getQuotaPluginId,
+  isDisabledAuthFile,
+  isPluginQuotaFile,
+  resolveAuthProvider,
+} from '@/utils/quota';
 import type { QuotaProviderData } from '../types';
 
 type PluginQuotaPayload = AntigravityQuotaSummaryPayload & {
@@ -22,6 +29,7 @@ type PluginQuotaData = {
   groups: PluginQuotaState['groups'];
   subscription: AntigravityQuotaSubscription | null;
   summary: PluginQuotaMetric[];
+  magpie?: boolean;
 };
 
 export const normalizePluginQuotaSummary = (
@@ -29,6 +37,7 @@ export const normalizePluginQuotaSummary = (
 ): PluginQuotaMetric[] => {
   if (!Array.isArray(summary)) return [];
   return summary.flatMap((metric) => {
+    if (!metric) return [];
     const key = typeof metric.key === 'string' ? metric.key.trim() : '';
     const label = typeof metric.label === 'string' ? metric.label.trim() : '';
     if (!key || !label || typeof metric.value !== 'number' || !Number.isFinite(metric.value))
@@ -65,26 +74,38 @@ const normalizeProviderId = (value: unknown) =>
 
 /**
  * Compatibility heuristic for older v8 credentials without quotaPluginId.
- * Prefer a quota identifier, plugin ID, then any declared OAuth identifier. A
- * plugin matched only through DescribeQuota's supported providers is not exposed by /plugins,
- * so fall back to the sole quota plugin when exactly one is registered.
+ * Resolve only a unique match at the best available precedence. A sole
+ * unrelated plugin is not evidence that it owns this credential.
  */
 export const resolveQuotaPluginId = (
   plugins: readonly PluginListEntry[],
   provider: string
 ): string | null => {
   const target = normalizeProviderId(provider);
-  if (!target) return null;
-  const candidates = plugins.filter((plugin) => plugin.registered && plugin.supportsQuota);
-  const match =
-    candidates.find((plugin) => normalizeProviderId(plugin.quotaProvider) === target) ??
-    candidates.find((plugin) => normalizeProviderId(plugin.id) === target) ??
-    candidates.find((plugin) => normalizeProviderId(plugin.oauthProvider) === target) ??
-    candidates.find((plugin) =>
-      (plugin.oauthProviders ?? []).some((id) => normalizeProviderId(id) === target)
-    ) ??
-    (candidates.length === 1 ? candidates[0] : undefined);
-  return match?.id ?? null;
+  if (!target || target.startsWith('magpie-')) return null;
+  let best = 0;
+  let selected: string | null = null;
+  for (const plugin of plugins) {
+    if (!plugin.registered || !plugin.supportsQuota) continue;
+    const quotaProvider = normalizeProviderId(plugin.quotaProvider);
+    if (quotaProvider.startsWith('magpie-')) continue;
+    const rank =
+      quotaProvider === target
+        ? 3
+        : normalizeProviderId(plugin.id) === target
+          ? 2
+          : normalizeProviderId(plugin.oauthProvider) === target ||
+              plugin.oauthProviders?.some((id) => normalizeProviderId(id) === target)
+            ? 1
+            : 0;
+    if (rank > best) {
+      best = rank;
+      selected = plugin.id;
+    } else if (rank === best && selected !== plugin.id) {
+      selected = null;
+    }
+  }
+  return selected;
 };
 
 const PLUGIN_LIST_TTL_MS = 30_000;
@@ -124,7 +145,12 @@ export const fetchPluginQuota = async (
   const provider = String(file.quotaProvider ?? file['quota_provider'] ?? '').trim();
   // New v8 credentials carry the host's authoritative selection, including multi-provider
   // plugins and healthy alternatives. Do not re-resolve it against a stale plugin list.
-  let pluginId = file.quotaPluginId;
+  let pluginId = getQuotaPluginId(file);
+  const magpie =
+    Boolean(getMagpieInstance(file)) || resolveAuthProvider(file).startsWith('magpie-');
+  if (magpie && (!isPluginQuotaFile(file) || !pluginId)) {
+    throw new Error(t('magpie_login.quota_unknown'));
+  }
   if (!pluginId) {
     // Older v8 servers may advertise declarative probes, which have no v8 quota route.
     if (!provider) throw new Error(t('plugin_quota.probe_unsupported'));
@@ -132,11 +158,19 @@ export const fetchPluginQuota = async (
   }
   if (!pluginId) throw new Error(t('plugin_quota.plugin_not_found', { provider }));
 
-  const payload = await apiClient.post<PluginQuotaPayload>(
-    `/plugins/${encodeURIComponent(pluginId)}/quota`,
-    { auth_index: authIndex }
-  );
+  let payload: PluginQuotaPayload;
+  try {
+    payload = await apiClient.post<PluginQuotaPayload>(
+      `/plugins/${encodeURIComponent(pluginId)}/quota`,
+      { auth_index: authIndex }
+    );
+  } catch (error) {
+    if (!magpie) throw error;
+    // A failed probe is neither a zero balance nor a management login error.
+    throw new Error(t('magpie_login.quota_unknown'));
+  }
   return {
+    ...(magpie ? { magpie } : {}),
     groups: buildAntigravityQuotaGroups(payload),
     subscription: normalizeSubscription(payload.subscription),
     summary: normalizePluginQuotaSummary(payload.summary),

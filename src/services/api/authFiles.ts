@@ -9,6 +9,7 @@ import type { AuthFilesResponse } from '@/types/authFile';
 import type { OAuthModelAliasEntry } from '@/types';
 import { normalizeOAuthProviderKey } from '@/utils/providerKeys';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
+import { getMagpieInstance, getQuotaPluginId } from '@/utils/quota/validators';
 import {
   normalizeRecentRequestAuthIndex,
   normalizeRecentRequestBuckets,
@@ -283,11 +284,11 @@ const normalizeAuthFileEntry = (
   const supportsQuota = readBooleanField(entry['supports_quota'] ?? entry.supportsQuota);
   const quotaProvider =
     readTextField(entry, 'quota_provider') || readTextField(entry, 'quotaProvider');
-  const quotaPluginId =
-    readTextField(entry, 'quota_plugin_id') || readTextField(entry, 'quotaPluginId');
 
   return {
     ...entry,
+    id: readTextField(entry, 'id') || undefined,
+    magpieInstance: getMagpieInstance(entry),
     siwcBindSupported: entry.siwc_bind_supported === true,
     useSiwc: entry.use_siwc === true,
     siwcBound: entry.siwc_bound === true,
@@ -297,7 +298,7 @@ const normalizeAuthFileEntry = (
     authIndex: normalizeRecentRequestAuthIndex(entry['auth_index'] ?? entry.authIndex),
     ...(supportsQuota !== undefined ? { supportsQuota } : {}),
     ...(quotaProvider ? { quotaProvider } : {}),
-    quotaPluginId: quotaPluginId || undefined,
+    quotaPluginId: getQuotaPluginId(entry),
     recentRequests: normalizeRecentRequestBuckets(entry.recent_requests ?? entry.recentRequests),
     successCount: normalizeUsageTotal(entry.success),
     failureCount: normalizeUsageTotal(entry.failed),
@@ -667,8 +668,31 @@ export const authFilesApi = {
 
   // Get models supported by the credential
   async getModelsForAuthFile(
-    name: string
+    name: string,
+    magpieInstance?: string,
+    authId?: string
   ): Promise<{ id: string; display_name?: string; type?: string; owned_by?: string }[]> {
+    // A missing catalog is not an empty catalog. Never substitute route aliases or
+    // the filename-based list for a provider-native account discovery result.
+    if (magpieInstance) {
+      if (
+        !authId ||
+        authId === '.' ||
+        authId === '..' ||
+        magpieInstance === '.' ||
+        magpieInstance === '..'
+      ) {
+        throw new Error('Invalid account identity');
+      }
+      const data = await apiClient.get<{ models?: unknown }>(
+        `/plugins/${encodeURIComponent(magpieInstance)}/accounts/${encodeURIComponent(authId)}/models`
+      );
+      if (!Array.isArray(data?.models)) throw new Error('Catalog unavailable');
+      return data.models.map((id: unknown) => {
+        if (typeof id !== 'string' || !id.trim()) throw new Error('Invalid model ID');
+        return { id };
+      });
+    }
     const data = await apiClient.get<Record<string, unknown>>(
       `/credentials/models?name=${encodeURIComponent(name)}`
     );

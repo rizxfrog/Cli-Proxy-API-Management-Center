@@ -158,6 +158,9 @@ const normalizePluginEntry = (value: unknown): PluginListEntry | null => {
   return {
     id,
     path: asString(value.path).trim(),
+    ...(value.runtime === 'bun'
+      ? { runtime: 'bun' as const, runtimeParent: asString(value.runtime_parent) }
+      : {}),
     configured: asBoolean(value.configured),
     registered: asBoolean(value.registered),
     enabled: value.enabled !== false,

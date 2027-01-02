@@ -22,6 +22,7 @@ import {
   type ResolvedTheme,
 } from '@/features/authFiles/constants';
 import { AuthFileCard } from '@/features/authFiles/components/AuthFileCard';
+import { MagpieLoginDialog } from '@/features/oauth/components/MagpieLoginDialog';
 import { AuthFileDetailsSheet } from '@/features/authFiles/components/AuthFileDetailsSheet';
 import { getAuthFileRefreshKey } from '@/features/authFiles/manualRefresh';
 import { AuthFileRefreshResults } from '@/features/authFiles/components/AuthFileRefreshResults';
@@ -99,6 +100,11 @@ export function AuthFilesPage() {
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>('list');
   const [sortMode, setSortMode] = useState<AuthFilesSortMode>('default');
   const [uiStateHydrated, setUiStateHydrated] = useState(false);
+  const [reauthorization, setReauthorization] = useState<{
+    pluginId: string;
+    target: string;
+    name: string;
+  } | null>(null);
 
   const {
     modelsModalOpen,
@@ -106,6 +112,7 @@ export function AuthFilesPage() {
     modelsList,
     modelsFileName,
     modelsFileType,
+    modelsInstance,
     modelsError,
     showModels,
     closeModelsModal,
@@ -717,6 +724,7 @@ export function AuthFilesPage() {
                 statusBarCache={statusBarCache}
                 entranceDelayMs={cardEntranceDelay(index)}
                 onShowModels={showModels}
+                onReauthorize={setReauthorization}
                 onDownload={handleDownload}
                 onManualRefresh={handleManualRefresh}
                 onCooldownReset={handleCooldownReset}
@@ -788,10 +796,23 @@ export function AuthFilesPage() {
         />
       </div>
 
+      {reauthorization && (
+        <MagpieLoginDialog
+          pluginId={reauthorization.pluginId}
+          target={reauthorization.target}
+          onClose={() => setReauthorization(null)}
+          onSuccess={() => {
+            invalidateDerivedCaches([reauthorization.name]);
+            void loadFiles({ background: true });
+          }}
+        />
+      )}
+
       <AuthFileModelsModal
         open={modelsModalOpen}
         fileName={modelsFileName}
         fileType={modelsFileType}
+        instance={modelsInstance}
         loading={modelsLoading}
         error={modelsError}
         models={modelsList}

@@ -3,7 +3,12 @@
  */
 
 import type { AuthFileItem } from '@/types';
-import { isPluginQuotaFile, normalizeQuotaProvider, resolveAuthProvider } from '@/utils/quota';
+import {
+  getMagpieInstance,
+  isPluginQuotaFile,
+  normalizeQuotaProvider,
+  resolveAuthProvider,
+} from '@/utils/quota';
 import {
   QUOTA_PROVIDER_TYPES,
   getAuthFileStatusMessage,
@@ -35,6 +40,7 @@ export const resolveAuthFileQuotaType = (
     if (filter !== 'all' && filter !== 'plugin' && provider !== filter) return null;
     return 'plugin';
   }
+  if (getMagpieInstance(file)) return null;
   if (QUOTA_PROVIDER_TYPES.has(provider as QuotaProviderType)) {
     if (filter !== 'all' && provider !== normalizeQuotaProvider(filter)) return null;
     return provider as QuotaProviderType;
@@ -57,6 +63,7 @@ export const matchesAuthFileSearch = (
     file.name,
     file.type,
     file.provider,
+    file.magpieInstance,
     file.email,
     file.projectId,
     getAuthFileStatusMessage(file),

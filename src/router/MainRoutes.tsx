@@ -19,7 +19,7 @@ import { LogsPage } from '@/features/logs/LogsPage';
 import { SystemPage } from '@/pages/SystemPage';
 import { useAuthStore } from '@/stores';
 
-const createMainRoutes = (supportsPlugin: boolean) => [
+const createMainRoutes = (supportsPlugin: boolean, supportsBun: boolean) => [
   { path: '/', element: <DashboardPage /> },
   { path: '/dashboard', element: <DashboardPage /> },
   { path: '/settings', element: <Navigate to="/config" replace /> },
@@ -45,6 +45,7 @@ const createMainRoutes = (supportsPlugin: boolean) => [
       ]
     : [
         { path: '/plugin-pages/*', element: <Navigate to="/" replace /> },
+        ...(supportsBun ? [{ path: '/plugins', element: <PluginsPage /> }] : []),
         { path: '/plugins/*', element: <Navigate to="/" replace /> },
         { path: '/plugin-store', element: <Navigate to="/" replace /> },
       ]),
@@ -56,7 +57,13 @@ const createMainRoutes = (supportsPlugin: boolean) => [
   { path: '*', element: <Navigate to="/" replace /> },
 ];
 
-export function MainRoutes({ location }: { location?: Location }) {
+export function MainRoutes({
+  location,
+  supportsBun = false,
+}: {
+  location?: Location;
+  supportsBun?: boolean;
+}) {
   const supportsPlugin = useAuthStore((state) => state.supportsPlugin);
-  return useRoutes(createMainRoutes(supportsPlugin), location);
+  return useRoutes(createMainRoutes(supportsPlugin, supportsBun), location);
 }

@@ -147,7 +147,10 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
   const [states, setStates] = useState<Record<string, ProviderFlowState>>({});
   /** Credentials added on this connection, including imports. */
   const [addedCount, setAddedCount] = useState(0);
-  const recordCredentialAdded = useCallback(() => setAddedCount((count) => count + 1), []);
+  const recordCredentialAdded = useCallback(
+    (saved = 1) => setAddedCount((count) => count + saved),
+    []
+  );
   const attempts = useRef(
     createOAuthAttempts({
       setTimeout: (callback, delay) => window.setTimeout(callback, delay),
@@ -206,7 +209,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
   const completeProviderAuth = (provider: string, importResult?: LoomyImportResult) => {
     const resetAttempt = attempts.current.begin(provider);
     notifyAuthFilesChanged();
-    setAddedCount((count) => count + (importResult?.imported ?? 1));
+    recordCredentialAdded(importResult?.imported);
     updateProviderState(provider, {
       url: undefined,
       state: undefined,

@@ -11,7 +11,8 @@ export type AuthFileModelsModalProps = {
   fileName: string;
   fileType: string;
   loading: boolean;
-  error: 'unsupported' | null;
+  instance?: string;
+  error: 'unsupported' | 'unavailable' | null;
   models: AuthFileModelItem[];
   excluded: Record<string, string[]>;
   onClose: () => void;
@@ -26,7 +27,11 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title={t('auth_files.models_title', { defaultValue: '支持的模型' }) + ` - ${fileName}`}
+      title={
+        props.instance
+          ? `${t('magpie_login.models')} · ${props.instance} · ${fileName}`
+          : t('auth_files.models_title', { defaultValue: '支持的模型' }) + ` - ${fileName}`
+      }
       footer={
         <Button variant="secondary" onClick={onClose}>
           {t('common.close')}
@@ -37,6 +42,8 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
         <div className="hint">
           {t('auth_files.models_loading', { defaultValue: '正在加载模型列表...' })}
         </div>
+      ) : error === 'unavailable' ? (
+        <EmptyState title={t('magpie_login.models_error')} />
       ) : error === 'unsupported' ? (
         <EmptyState
           title={t('auth_files.models_unsupported', { defaultValue: '当前版本不支持此功能' })}
@@ -44,6 +51,8 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
             defaultValue: '请更新 CLI Proxy API 到最新版本后重试',
           })}
         />
+      ) : props.instance && models.length === 0 ? (
+        <EmptyState title={t('magpie_login.empty_models')} />
       ) : models.length === 0 ? (
         <EmptyState
           title={t('auth_files.models_empty', { defaultValue: '该凭证暂无可用模型' })}
@@ -54,7 +63,7 @@ export function AuthFileModelsModal(props: AuthFileModelsModalProps) {
       ) : (
         <div className={styles.list}>
           {models.map((model) => {
-            const excludedModel = isModelExcluded(model.id, fileType, excluded);
+            const excludedModel = !props.instance && isModelExcluded(model.id, fileType, excluded);
             return (
               <div
                 key={model.id}

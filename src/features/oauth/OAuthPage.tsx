@@ -12,6 +12,8 @@ import { SponsorCard, type SponsorCardSite } from './components/SponsorCard';
 import { OAuthFlowDialog, type DialogHeading } from './components/OAuthFlowDialog';
 import { VertexImportDialog } from './components/VertexImportDialog';
 import { SiwcBindDialog } from './components/SiwcBindDialog';
+import { MagpieLoginDialog } from './components/MagpieLoginDialog';
+import { useMagpieProviders } from './hooks/useMagpieProviders';
 import {
   useOAuthFlows,
   usePluginOAuthProviders,
@@ -31,7 +33,7 @@ import styles from './OAuthPage.module.scss';
 const VERTEX_DIALOG_ID = '__vertex__';
 const VERTEX_LABEL = 'Vertex AI';
 
-type DialogTarget = { kind: 'oauth'; id: string } | { kind: 'vertex' };
+type DialogTarget = { kind: 'oauth' | 'magpie'; id: string } | { kind: 'vertex' };
 
 /**
  * The provider gallery shows background login progress even when the dialog is closed.
@@ -44,8 +46,10 @@ export function OAuthPage() {
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
   const revealRef = useRevealGroup<HTMLDivElement>();
   const otherMethodsId = useId();
+  const magpieHeading = useId();
 
   const pluginProviders = usePluginOAuthProviders(apiBase);
+  const magpieProviders = useMagpieProviders();
   const providerCards = useMemo<OAuthProviderCard[]>(
     () => [...OAUTH_PROVIDERS, ...pluginProviders],
     [pluginProviders]
@@ -146,7 +150,7 @@ export function OAuthPage() {
 
   const dialogCard =
     dialog?.kind === 'oauth' ? providerCards.find((card) => card.id === dialog.id) : undefined;
-  const providerCount = providerCards.length;
+  const providerCount = providerCards.length + magpieProviders.length;
   const sponsorCards = providerCards.filter(isSponsor);
   const regularCards = providerCards.filter((card) => !isSponsor(card));
   // Reserve the first animation slot for the sponsor card.
@@ -207,6 +211,29 @@ export function OAuthPage() {
       )}
       <div className={styles.grid}>{regularCards.map(renderTile)}</div>
 
+      {magpieProviders.length > 0 && (
+        <section className={styles.section} aria-labelledby={magpieHeading}>
+          <h2 className={styles.sectionLabel} id={magpieHeading}>
+            {t('magpie_login.title')}
+          </h2>
+          <div className={styles.grid}>
+            {magpieProviders.map(({ id, provider }, index) => (
+              <ProviderTile
+                key={id}
+                label={provider}
+                caption={id}
+                icon=""
+                index={index}
+                onOpen={() => {
+                  setDialog({ kind: 'magpie', id });
+                  setDialogOpen(true);
+                }}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className={styles.section} aria-labelledby={otherMethodsId}>
         <h2 className={styles.sectionLabel} id={otherMethodsId} data-reveal>
           {t('auth_login.other_login_methods')}
@@ -228,6 +255,14 @@ export function OAuthPage() {
           />
         </div>
       </section>
+
+      {dialogOpen && dialog?.kind === 'magpie' && (
+        <MagpieLoginDialog
+          pluginId={dialog.id}
+          onClose={closeDialog}
+          onSuccess={flows.recordCredentialAdded}
+        />
+      )}
 
       {dialogCard && (
         <OAuthFlowDialog

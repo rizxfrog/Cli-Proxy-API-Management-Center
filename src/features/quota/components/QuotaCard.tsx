@@ -138,6 +138,11 @@ export function QuotaCard(props: QuotaCardProps) {
       </header>
 
       <div className={styles.body}>
+        {file.magpieInstance && (
+          <span className={styles.instance}>
+            {file.provider ?? file.type} · {file.magpieInstance}
+          </span>
+        )}
         {status === 'idle' ? (
           <button
             type="button"

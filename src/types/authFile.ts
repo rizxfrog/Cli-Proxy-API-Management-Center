@@ -45,6 +45,10 @@ export interface AuthFileCooldownSnapshot {
 
 export interface AuthFileItem {
   name: string;
+  /** Stable registry ID; not necessarily the physical filename or quota index. */
+  id?: string;
+  /** Logical child plugin owning this account, as advertised by v8. */
+  magpieInstance?: string;
   siwcBindSupported?: boolean;
   useSiwc?: boolean;
   siwcBound?: boolean;

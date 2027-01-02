@@ -163,6 +163,71 @@
 
 // ─── Plugin List ────────────────────────────────────────
 
+.runtimePanel,
+.runtimeGroup,
+.runtimeChild {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-md;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+
+  strong {
+    color: var(--text-primary);
+    font-size: 14px;
+  }
+  code {
+    font-family: monospace;
+    font-size: 12px;
+  }
+}
+
+.runtimeGroup {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  padding: $spacing-lg;
+  @include mobile {
+    padding: $spacing-md;
+  }
+  > .runtimeLine > :last-child {
+    margin-left: auto;
+  }
+}
+
+.runtimeLine,
+.runtimeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-sm;
+  min-width: 0;
+}
+
+.runtimeActions {
+  margin-left: auto;
+  @include mobile {
+    flex-basis: 100%;
+  }
+}
+
+.runtimeChild {
+  padding-top: $spacing-md;
+  border-top: 1px solid var(--border-color);
+  gap: $spacing-sm;
+  summary {
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  details[open] summary {
+    margin-bottom: $spacing-sm;
+  }
+}
+
 .pluginList {
   display: flex;
   flex-direction: column;
@@ -583,5 +648,4 @@
       width: 100%;
     }
   }
-
 }

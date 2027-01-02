@@ -5,7 +5,7 @@ import { useNotificationStore } from '@/stores';
 import type { AuthFileItem } from '@/types';
 import type { AuthFileModelItem } from '@/features/authFiles/constants';
 
-type ModelsError = 'unsupported' | null;
+type ModelsError = 'unsupported' | 'unavailable' | null;
 
 export type UseAuthFilesModelsResult = {
   modelsModalOpen: boolean;
@@ -13,6 +13,7 @@ export type UseAuthFilesModelsResult = {
   modelsList: AuthFileModelItem[];
   modelsFileName: string;
   modelsFileType: string;
+  modelsInstance?: string;
   modelsError: ModelsError;
   showModels: (item: AuthFileItem) => Promise<void>;
   closeModelsModal: () => void;
@@ -29,6 +30,7 @@ export function useAuthFilesModels(): UseAuthFilesModelsResult {
   const [modelsList, setModelsList] = useState<AuthFileModelItem[]>([]);
   const [modelsFileName, setModelsFileName] = useState('');
   const [modelsFileType, setModelsFileType] = useState('');
+  const [modelsInstance, setModelsInstance] = useState<string>();
   const [modelsError, setModelsError] = useState<ModelsError>(null);
   const modelsCacheRef = useRef<Map<string, AuthFileModelItem[]>>(new Map());
   const modelsCacheVersionRef = useRef(0);
@@ -61,11 +63,14 @@ export function useAuthFilesModels(): UseAuthFilesModelsResult {
 
       setModelsFileName(item.name);
       setModelsFileType(item.type || '');
+      setModelsInstance(item.magpieInstance);
       setModelsList([]);
       setModelsError(null);
       setModelsModalOpen(true);
 
-      const cached = modelsCacheRef.current.get(cacheKey);
+      // Discovery is revision- and generation-bound on the server. Recheck it on
+      // every open, even if a native credential previously occupied this name.
+      const cached = !item.magpieInstance && modelsCacheRef.current.get(cacheKey);
       if (cached) {
         setModelsList(cached);
         setModelsLoading(false);
@@ -81,13 +86,21 @@ export function useAuthFilesModels(): UseAuthFilesModelsResult {
 
       setModelsLoading(true);
       try {
-        const models = await authFilesApi.getModelsForAuthFile(item.name);
+        const models = await authFilesApi.getModelsForAuthFile(
+          item.name,
+          item.magpieInstance,
+          item.id
+        );
         if (isCacheCurrent()) {
-          modelsCacheRef.current.set(cacheKey, models);
+          if (!item.magpieInstance) modelsCacheRef.current.set(cacheKey, models);
           if (isRequestCurrent()) setModelsList(models);
         }
       } catch (err) {
         if (!isRequestCurrent() || !isCacheCurrent()) return;
+        if (item.magpieInstance) {
+          setModelsError('unavailable');
+          return;
+        }
         const errorMessage = err instanceof Error ? err.message : '';
         if (
           errorMessage.includes('404') ||
@@ -99,7 +112,10 @@ export function useAuthFilesModels(): UseAuthFilesModelsResult {
           showNotification(`${t('notification.load_failed')}: ${errorMessage}`, 'error');
         }
       } finally {
-        if (isRequestCurrent()) setModelsLoading(false);
+        if (isRequestCurrent()) {
+          if (item.magpieInstance && !isCacheCurrent()) setModelsError('unavailable');
+          setModelsLoading(false);
+        }
       }
     },
     [showNotification, t]
@@ -111,6 +127,7 @@ export function useAuthFilesModels(): UseAuthFilesModelsResult {
     modelsList,
     modelsFileName,
     modelsFileType,
+    modelsInstance,
     modelsError,
     showModels,
     closeModelsModal,

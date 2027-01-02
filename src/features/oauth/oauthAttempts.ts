@@ -13,7 +13,7 @@ export interface OAuthAttempt {
   ) => void;
 }
 
-interface Scheduler {
+export interface Scheduler {
   setTimeout: (callback: () => void, delay: number) => number;
   clearTimeout: (timer: number) => void;
 }

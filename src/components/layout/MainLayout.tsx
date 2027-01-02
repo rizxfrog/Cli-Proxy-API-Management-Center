@@ -17,6 +17,8 @@ import { Button } from '@/components/ui/Button';
 import { PageTransition } from '@/components/common/PageTransition';
 import { MainRoutes } from '@/router/MainRoutes';
 import { authFilesApi, pluginsApi } from '@/services/api';
+import { pluginRuntimesApi } from '@/services/api/pluginRuntimes';
+import { apiClient } from '@/services/api/client';
 import {
   IconSidebarAuthFiles,
   IconSidebarConfig,
@@ -345,6 +347,9 @@ export function MainLayout() {
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [pluginResources, setPluginResources] = useState<PluginResourceEntry[]>([]);
+  const revision = useAuthStore(() => apiClient.getConnectionRevision());
+  const [bunProbe, setBunProbe] = useState<{ revision: number; supported: boolean }>();
+  const supportsBun = bunProbe?.revision === revision ? bunProbe.supported : undefined;
   const [expandedPluginResourceIDs, setExpandedPluginResourceIDs] = useState<Set<string>>(
     () => new Set()
   );
@@ -491,6 +496,27 @@ export function MainLayout() {
       // Ignore the initial failure; the login flow shows the user-facing prompt.
     });
   }, [fetchConfig]);
+
+  // X-CPA-SUPPORT-PLUGIN reports native ABI support, not Bun availability.
+  useEffect(() => {
+    if (supportsPlugin || connectionStatus !== 'connected') return;
+    let current = true;
+    void pluginRuntimesApi.list().then(
+      ({ runtimes }) => {
+        if (current)
+          setBunProbe({
+            revision,
+            supported: runtimes.some((r) => r.runtime === 'bun' && r.supported),
+          });
+      },
+      () => {
+        if (current) setBunProbe({ revision, supported: false });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [revision, connectionStatus, supportsPlugin]);
 
   const loadPluginResources = useCallback(async () => {
     if (connectionStatus !== 'connected' || !supportsPlugin) {
@@ -702,7 +728,7 @@ export function MainLayout() {
           metaKey: 'scheduled_tasks.nav_meta',
           icon: sidebarIcons.scheduledTasks,
         },
-        ...(supportsPlugin
+        ...(supportsPlugin || supportsBun
           ? [
               {
                 path: '/plugins',
@@ -710,6 +736,10 @@ export function MainLayout() {
                 metaKey: 'nav_meta.plugins',
                 icon: sidebarIcons.plugins,
               },
+            ]
+          : []),
+        ...(supportsPlugin
+          ? [
               {
                 path: '/plugin-store',
                 labelKey: 'nav.plugin_store',
@@ -1243,7 +1273,9 @@ export function MainLayout() {
             }`}
           >
             <PageTransition
-              render={(location) => <MainRoutes location={location} />}
+              render={(location) => (
+                <MainRoutes location={location} supportsBun={supportsBun !== false} />
+              )}
               getRouteOrder={getRouteOrder}
               getTransitionVariant={getTransitionVariant}
               scrollContainerRef={contentRef}

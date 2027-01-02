@@ -62,6 +62,8 @@ export type PrefixProxyEditorFieldValue = string | boolean | CredentialPolicyVal
 export type PrefixProxyEditorState = {
   policy?: CredentialPolicyDraft;
   fileName: string;
+  magpieInstance?: string;
+  authId?: string;
   fileInfoText: string;
   loading: boolean;
   saving: boolean;
@@ -532,6 +534,8 @@ export function useAuthFilesPrefixProxyEditor(
 
     setPrefixProxyEditor({
       fileName: name,
+      magpieInstance: file.magpieInstance,
+      authId: file.id,
       fileInfoText: JSON.stringify(file, null, 2),
       loading: true,
       saving: false,
